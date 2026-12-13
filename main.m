@@ -6,6 +6,7 @@
 #import <UIKit/UIKit.h>
 #import <AVFoundation/AVFoundation.h>
 #import <AVKit/AVKit.h>
+#import <MediaPlayer/MediaPlayer.h>
 #import <CommonCrypto/CommonDigest.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
@@ -870,7 +871,7 @@ static NSString *MD5Hex(NSString *s) {
 @end
 
 // ------------------------------------------------------------------ player
-@interface PlayerVC : AVPlayerViewController
+@interface PlayerVC : AVPlayerViewController <UIGestureRecognizerDelegate>
 @property (nonatomic, strong) NSArray<NSMutableDictionary *> *candidates;
 @property (nonatomic, assign) NSInteger index;
 @property (nonatomic, copy) void (^onPlayed)(NSMutableDictionary *channel);
@@ -879,6 +880,12 @@ static NSString *MD5Hex(NSString *s) {
 @end
 
 @implementation PlayerVC {
+    UILabel *_hud;
+    MPVolumeView *_volumeView;
+    NSInteger _panMode;
+    float _panStartBrightness;
+    float _panStartVolume;
+    double _panStartTime;
     AVPlayerItem *_item;
     NSTimer *_timeout;
     NSTimer *_sleepTimer;
@@ -906,6 +913,7 @@ static NSString *MD5Hex(NSString *s) {
     [[AVAudioSession sharedInstance] setActive:YES error:nil];
     [self applyVideoGravity];
     [self addLongPressSettings];
+    [self addPanGestures];
     [self loadCandidate];
 }
 - (void)applyVideoGravity {
@@ -914,6 +922,108 @@ static NSString *MD5Hex(NSString *s) {
     self.videoGravity = mode == 1 ? AVLayerVideoGravityResizeAspectFill :
                         mode == 2 ? AVLayerVideoGravityResize :
                                     AVLayerVideoGravityResizeAspect;
+}
+- (void)addPanGestures {
+    UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc]
+        initWithTarget:self action:@selector(panned:)];
+    pan.delegate = self;
+    [self.view addGestureRecognizer:pan];
+    _hud = [UILabel new];
+    _hud.font = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
+    _hud.textColor = [UIColor whiteColor];
+    _hud.backgroundColor = [UIColor colorWithWhite:0 alpha:0.55];
+    _hud.textAlignment = NSTextAlignmentCenter;
+    _hud.layer.cornerRadius = 8;
+    _hud.layer.masksToBounds = YES;
+    _hud.alpha = 0;
+    _hud.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.contentOverlayView addSubview:_hud];
+    [NSLayoutConstraint activateConstraints:@[
+        [_hud.centerXAnchor
+            constraintEqualToAnchor:self.contentOverlayView.centerXAnchor],
+        [_hud.centerYAnchor
+            constraintEqualToAnchor:self.contentOverlayView.centerYAnchor],
+        [_hud.widthAnchor constraintGreaterThanOrEqualToConstant:120],
+        [_hud.heightAnchor constraintEqualToConstant:36],
+    ]];
+}
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)g
+    shouldRecognizeSimultaneouslyWithGestureRecognizer:
+        (UIGestureRecognizer *)other {
+    return YES;
+}
+- (void)showHud:(NSString *)text {
+    _hud.text = text;
+    _hud.alpha = 1;
+}
+- (void)hideHud {
+    [UIView animateWithDuration:0.3 animations:^{ self->_hud.alpha = 0; }];
+}
+- (float)systemVolume {
+    for (UIView *v in _volumeView.subviews)
+        if ([v isKindOfClass:[UISlider class]])
+            return [(UISlider *)v value];
+    return 0.5;
+}
+- (void)setSystemVolume:(float)value {
+    for (UIView *v in _volumeView.subviews)
+        if ([v isKindOfClass:[UISlider class]])
+            [(UISlider *)v setValue:value animated:NO];
+}
+- (void)panned:(UIPanGestureRecognizer *)g {
+    CGPoint t = [g translationInView:self.view];
+    CGPoint loc = [g locationInView:self.view];
+    if (g.state == UIGestureRecognizerStateBegan) {
+        _panMode = 0;
+        _panStartBrightness = [UIScreen mainScreen].brightness;
+        if (!_volumeView) {
+            _volumeView = [[MPVolumeView alloc]
+                initWithFrame:CGRectMake(-100, -100, 10, 10)];
+            [self.view addSubview:_volumeView];
+        }
+        _panStartVolume = [self systemVolume];
+        _panStartTime = CMTimeGetSeconds(self.player.currentTime);
+        return;
+    }
+    if (g.state == UIGestureRecognizerStateChanged) {
+        if (!_panMode) {
+            if (fabs(t.x) > 24 && fabs(t.x) > fabs(t.y)) _panMode = 1;
+            else if (fabs(t.y) > 24) _panMode = loc.x < self.view.bounds.size.width / 2 ? 2 : 3;
+            else return;
+        }
+        if (_panMode == 1) {
+            double delta = t.x / self.view.bounds.size.width * 120;
+            [self showHud:[NSString stringWithFormat:@"%@%ds",
+                           delta >= 0 ? @"+" : @"", (int)delta]];
+        } else if (_panMode == 2) {
+            float b = _panStartBrightness -
+                      t.y / self.view.bounds.size.height;
+            b = MAX(0.05, MIN(1.0, b));
+            [UIScreen mainScreen].brightness = b;
+            [self showHud:[NSString stringWithFormat:@"亮度 %d%%",
+                           (int)(b * 100)]];
+        } else {
+            float v = _panStartVolume -
+                      t.y / self.view.bounds.size.height;
+            v = MAX(0, MIN(1.0, v));
+            [self setSystemVolume:v];
+            [self showHud:[NSString stringWithFormat:@"音量 %d%%",
+                           (int)(v * 100)]];
+        }
+        return;
+    }
+    if (g.state == UIGestureRecognizerStateEnded ||
+        g.state == UIGestureRecognizerStateCancelled) {
+        if (_panMode == 1 && self.player.currentItem) {
+            double delta = t.x / self.view.bounds.size.width * 120;
+            double target = MAX(0, _panStartTime + delta);
+            [self.player seekToTime:CMTimeMakeWithSeconds(target, 600)
+                    toleranceBefore:kCMTimeZero
+                     toleranceAfter:kCMTimeZero];
+        }
+        _panMode = 0;
+        [self hideHud];
+    }
 }
 - (void)addLongPressSettings {
     for (UIView *v in @[self.contentOverlayView, self.view]) {
@@ -1263,6 +1373,7 @@ static NSString *MD5Hex(NSString *s) {
 @property (nonatomic, copy) NSString *group;
 @property (nonatomic, copy) void (^onPlay)(NSDictionary *stream,
                                            NSDictionary *result);
+- (void)fillAndResolve:(NSString *)input;
 @end
 
 // ------------------------------------------------------------------ list
@@ -1380,7 +1491,7 @@ static NSString *MD5Hex(NSString *s) {
     iconView.image = [UIImage systemImageNamed:item[@"icon"]];
     titleLabel.text = item[@"title"];
     versionLabel.text =
-        [item[@"about"] boolValue] && _showVersion ? @"1.0" : @"";
+        [item[@"about"] boolValue] && _showVersion ? @"1.1" : @"";
     versionLabel.hidden = versionLabel.text.length == 0;
     if (item[@"switch"]) {
         UISwitch *sw = [UISwitch new];
@@ -2414,6 +2525,17 @@ static NSString *MD5Hex(NSString *s) {
     vc.overrideUserInterfaceStyle = [ListVC appearanceStyle];
     [self presentViewController:nav animated:YES completion:nil];
 }
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    NSString *clip = [UIPasteboard generalPasteboard].string;
+    if (!clip.length || [clip isEqualToString:_lastInput] ||
+        [clip isEqualToString:_input.text]) return;
+    NSString *url = [Resolver extractUrlFromText:clip];
+    if (url && [Resolver isRoomUrl:url]) {
+        _input.text = clip;
+        [self doResolve];
+    }
+}
 - (void)fillAndResolve:(NSString *)input {
     _input.text = input;
     [self doResolve];
@@ -2717,7 +2839,10 @@ static NSString *MD5Hex(NSString *s) {
 @interface AppDelegate : UIResponder <UIApplicationDelegate>
 @property (nonatomic, strong) UIWindow *window;
 @end
-@implementation AppDelegate
+@implementation AppDelegate {
+    UITabBarController *_tabs;
+    ResolveVC *_resolveVC;
+}
 - (BOOL)application:(UIApplication *)app
     didFinishLaunchingWithOptions:(NSDictionary *)options {
     self.window = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
@@ -2746,6 +2871,26 @@ static NSString *MD5Hex(NSString *s) {
         vc.tabBarItem.title = @"";
     self.window.rootViewController = tabs;
     [self.window makeKeyAndVisible];
+    _tabs = tabs;
+    _resolveVC = resolveVC;
+    NSURL *url = options[UIApplicationLaunchOptionsURLKey];
+    if (url) [self handleUrl:url];
+    return YES;
+}
+- (BOOL)application:(UIApplication *)app openURL:(NSURL *)url
+            options:(NSDictionary *)options {
+    return [self handleUrl:url];
+}
+- (BOOL)handleUrl:(NSURL *)url {
+    if (![url.scheme isEqualToString:@"flux"]) return NO;
+    NSURLComponents *c = [NSURLComponents componentsWithURL:url
+                                    resolvingAgainstBaseURL:NO];
+    NSString *text = nil;
+    for (NSURLQueryItem *item in c.queryItems)
+        if ([item.name isEqualToString:@"text"]) text = item.value;
+    if (!text.length) return NO;
+    _tabs.selectedIndex = 0;
+    [_resolveVC fillAndResolve:text];
     return YES;
 }
 @end

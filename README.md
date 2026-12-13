@@ -15,7 +15,10 @@ iOS 直播流解析与 m3u8 播放器，单文件 Objective-C 原生实现（`ma
   - 保存的直播间链接每次播放自动重新解析，不怕流地址过期
   - 剪贴板导入、备份导入 / 导出（标准 m3u，含 group-title）
   - 浅色 / 深色模式、震动反馈开关
+- **分享扩展**：在抖音等 App 点分享选 Flux，自动打开并解析
+- **剪贴板自动识别**：打开解析页自动填入并解析剪贴板里的直播口令
 - **播放器**：画中画、后台播放、倍速、画面比例、码率上限、睡眠定时；
+  手势：横滑快进/快退、左半屏上下滑亮度、右半屏上下滑音量；
   虎牙自动重签名、多 CDN 线路卡顿自动切换；同名链接失败自动切备用线路
 
 注：iOS 系统播放器不支持 FLV / RTMP / RTSP / MKV，解析结果只列 m3u8 / mp4。
@@ -28,6 +31,6 @@ Linux + LLVM + iPhoneOS SDK + ldid：
 SDK=/path/to/iPhoneOS16.5.sdk LDID=/path/to/ldid ./build.sh
 ```
 
-产物 `Flux-v1.0.ipa`，用 TrollStore 安装。
+产物 `Flux-v1.1.ipa`，用 TrollStore 安装。
 
 包名 `app.flux.live`。
