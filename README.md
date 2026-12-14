@@ -34,3 +34,26 @@ SDK=/path/to/iPhoneOS16.5.sdk LDID=/path/to/ldid ./build.sh
 产物 `Flux-v1.1.ipa`，用 TrollStore 安装。
 
 包名 `app.flux.live`。
+
+## Flux TV（安卓电视版）
+
+`tv/` 目录是电视版源码，包名同为 `app.flux.live`，最低 Android 4.0
+（API 14），为乐视 X50 Air（Android 4.3）等老电视打造。APK 见
+[Releases 的 tv-v1](https://github.com/sky466/flux/releases/tag/tv-v1)。
+
+- **播放内核**：ijkplayer（FFmpeg），硬解 / 软解自动回退，本地 HLS 中继
+  解决抖音 CDN 等老设备直连超时；Conscrypt 现代 TLS 兼容 Cloudflare
+- **虎牙续签**：保存的虎牙链接每次播放自动重新签名 + 多线路切换，
+  不怕流地址十几分钟过期
+- **直播间解析**：手机推送页粘贴分享口令解析多清晰度线路
+  （抖音 / 虎牙 / 斗鱼 / B站 / 快手 / YY / 小红书），
+  也可以直接把房间链接推到电视，播放时自动解析
+- **手机推送页**：电视显示二维码，手机浏览器打开即可推送链接、
+  导入频道表、批量管理、上传视频（最大 2GB）、上传安装包更新、
+  电视截图、链接测速；推送 / 链接 / 管理 / 工具四页
+- **链接管理**：分组、收藏、最近播放、搜索、失效标记与健康检测、
+  备份导出 / 导入（与 iOS 版同格式，带 group-title）
+- **点播**：断点续播、画面比例、码率显示、定时关闭、开机自动播放
+- **DLNA 投屏接收**、遥控器 + 触摸双操作、浅色模式
+
+构建：`tv/build.sh`（需要 JDK + Android SDK build-tools）。
