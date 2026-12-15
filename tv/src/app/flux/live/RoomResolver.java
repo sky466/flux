@@ -576,26 +576,7 @@ public class RoomResolver {
         return sb.toString();
     }
 
-    private static String httpPost(String url, String body, String referer)
-            throws Exception {
-        HttpURLConnection conn = open(url, referer, null);
-        conn.setRequestMethod("POST");
-        conn.setRequestProperty("Content-Type",
-                "application/x-www-form-urlencoded");
-        conn.setDoOutput(true);
-        conn.getOutputStream().write(body.getBytes("UTF-8"));
-        return readBody(conn);
-    }
 
-    private static String httpPostJson(String url, String body, String referer)
-            throws Exception {
-        HttpURLConnection conn = open(url, referer, null);
-        conn.setRequestMethod("POST");
-        conn.setRequestProperty("Content-Type", "application/json");
-        conn.setDoOutput(true);
-        conn.getOutputStream().write(body.getBytes("UTF-8"));
-        return readBody(conn);
-    }
 
     private static String readBody(HttpURLConnection conn) throws Exception {
         try {

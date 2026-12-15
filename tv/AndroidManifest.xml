@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="app.flux.live"
-    android:versionCode="114"
-    android:versionName="1.1">
+    android:versionCode="115"
+    android:versionName="1.2">
 
     <uses-sdk
         android:minSdkVersion="14"
@@ -15,6 +15,11 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+    <!-- 影音库：U 盘浏览 + 后端上传 APK 安装 -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <uses-feature
         android:name="android.hardware.touchscreen"
@@ -30,6 +35,7 @@
         android:anyDensity="true" />
 
     <application
+        android:name=".FluxApp"
         android:label="Flux"
         android:icon="@drawable/icon"
         android:allowBackup="true"
@@ -50,6 +56,28 @@
         </activity>
 
         <activity
+            android:name=".lumo.LibraryActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".lumo.BrowseActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".lumo.LibraryPlayerActivity"
+            android:exported="false"
+            android:screenOrientation="sensor"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".lumo.ImageActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+
+        <activity
             android:name="io.github.airplayreceiver.android.DisplayActivity"
             android:exported="false"
             android:launchMode="singleTask"
@@ -59,6 +87,24 @@
         <service
             android:name="io.github.airplayreceiver.android.ReceiverService"
             android:exported="false" />
+
+        <service
+            android:name=".KeepAliveService"
+            android:exported="false" />
+
+        <receiver
+            android:name=".UpdateReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.PACKAGE_ADDED" />
+                <data android:scheme="package" />
+            </intent-filter>
+            <!-- PACKAGE_REPLACED 不发给被替换的包自己；自更新完成靠这个 -->
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <receiver
             android:name="io.github.airplayreceiver.android.BootReceiver"

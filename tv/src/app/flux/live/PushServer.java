@@ -45,6 +45,13 @@ public class PushServer {
         String storageJson();
         String airplayLogText();
         void clearAirplayLog();
+        String libraryLogText();
+        void clearLibraryLog();
+        String addLibraryServer(int mode, String name, String host, String share,
+                                String user, String pass);
+        String updateLibraryServer(String id, int mode, String name, String host,
+                                   String share, String user, String pass);
+        String libraryServersJson();
     }
 
     public static final int PORT = 8421;
@@ -195,6 +202,11 @@ public class PushServer {
             }
         } else if (method.equals("GET") && path.equals("/airplaylog")) {
             writeResponse(out, "text/plain; charset=utf-8", callback.airplayLogText());
+        } else if (method.equals("GET") && path.equals("/libraryservers")) {
+            writeResponse(out, "application/json; charset=utf-8",
+                    callback.libraryServersJson());
+        } else if (method.equals("GET") && path.equals("/librarylog")) {
+            writeResponse(out, "text/plain; charset=utf-8", callback.libraryLogText());
         } else if (method.equals("GET") && path.equals("/storage")) {
             writeResponse(out, "application/json; charset=utf-8", callback.storageJson());
         } else if (method.equals("GET") && path.equals("/health")) {
@@ -223,6 +235,26 @@ public class PushServer {
                         "{\"ok\":true,\"msg\":\"已发送到电视\"}");
             } else if (path.equals("/clearairplaylog")) {
                 callback.clearAirplayLog();
+                writeResponse(out, "application/json; charset=utf-8", "{\"ok\":true}");
+            } else if (path.equals("/addserver")) {
+                int mode = "1".equals(trim(form.get("mode"))) ? 1 : 0;
+                String msg = callback.addLibraryServer(mode, trim(form.get("name")),
+                        trim(form.get("host")), trim(form.get("share")),
+                        trim(form.get("user")), form.get("pass") == null ? "" : form.get("pass"));
+                writeResponse(out, "application/json; charset=utf-8",
+                        "{\"ok\":" + (msg == null) + ",\"msg\":\""
+                                + jsonEsc(msg == null ? "已添加到影音库服务器" : msg) + "\"}");
+            } else if (path.equals("/editserver")) {
+                int mode = "1".equals(trim(form.get("mode"))) ? 1 : 0;
+                String msg = callback.updateLibraryServer(trim(form.get("id")), mode,
+                        trim(form.get("name")), trim(form.get("host")),
+                        trim(form.get("share")), trim(form.get("user")),
+                        form.get("pass") == null ? "" : form.get("pass"));
+                writeResponse(out, "application/json; charset=utf-8",
+                        "{\"ok\":" + (msg == null) + ",\"msg\":\""
+                                + jsonEsc(msg == null ? "已保存修改" : msg) + "\"}");
+            } else if (path.equals("/clearlibrarylog")) {
+                callback.clearLibraryLog();
                 writeResponse(out, "application/json; charset=utf-8", "{\"ok\":true}");
             } else if (path.equals("/import")) {
                 callback.onImportText(trim(form.get("text")));
@@ -395,6 +427,7 @@ public class PushServer {
         + "<div class=sub id=\"status\">正在连接电视…</div>"
         + "<div class=tabs>"
         + "<button id=tab-push class=on onclick=\"showTab('push')\">推送</button>"
+        + "<button id=tab-library class=stop onclick=\"showTab('library')\">影音</button>"
         + "<button id=tab-links class=stop onclick=\"showTab('links')\">链接</button>"
         + "<button id=tab-manage class=stop onclick=\"showTab('manage')\">管理</button>"
         + "<button id=tab-tools class=stop onclick=\"showTab('tools')\">工具</button></div>"
@@ -404,9 +437,22 @@ public class PushServer {
         + "<button onclick=\"pasteParse()\">粘贴并解析</button>"
         + "<div id=parseResult></div></div>"
         + "<div class=card><h2>推送链接</h2><p>m3u8 直链、m3u 频道表或整份频道表文本</p>"
-        + "<textarea id=\"url\" placeholder=\"https://example.com/live.m3u8\"></textarea>"
+        + "<textarea id=\"url\"></textarea>"
         + "<div class=row><button class=stop onclick=\"pasteText()\">粘贴</button>"
         + "<button onclick=\"send()\">播放</button></div></div>"
+        + "</div><div id=sec-library style=\"display:none\">"
+        + "<div class=card><h2>添加影音库服务器</h2><p>填完添加到电视影音库的服务器列表，点卡片即可连接</p>"
+        + "<div class=row><button id=srvTabSmb onclick=\"srvMode(0)\">SMB</button>"
+        + "<button id=srvTabDav class=stop onclick=\"srvMode(1)\">WebDAV</button></div>"
+        + "<input id=srvName placeholder=\"名称（如 客厅 NAS）\" style=\"margin-top:12px\">"
+        + "<input id=srvHost placeholder=\"地址（如 192.168.1.2）\" style=\"margin-top:10px\">"
+        + "<input id=srvShare placeholder=\"共享文件夹名（可空，不填进去再选）\" style=\"margin-top:10px\">"
+        + "<input id=srvUser placeholder=\"用户名\" autocomplete=off style=\"margin-top:10px\">"
+        + "<input id=srvPass type=password placeholder=\"密码\" autocomplete=off style=\"margin-top:10px\">"
+        + "<div class=row><button id=srvSubmit onclick=\"addServer()\">添加</button>"
+        + "<button id=srvSave class=stop onclick=\"saveServer()\" style=\"opacity:.45\">保存</button></div>"
+        + "<button id=srvCancel class=stop onclick=\"cancelEdit()\" style=\"display:none\">取消编辑</button></div>"
+        + "<div class=card><h2>影音库服务器</h2><div id=srvList></div></div>"
         + "</div><div id=sec-manage style=\"display:none\">"
         + "<div class=card><h2>安装包</h2>"
         + "<input type=file id=apkFile accept='.apk'>"
@@ -433,12 +479,17 @@ public class PushServer {
         + "<div id=shotBox style=\"margin-top:12px\"></div>"
         + "<div class=tip id=health style=\"margin-top:12px\"></div>"
         + "<div class=tip id=storage></div>"
-        + "<div class=tip>Flux 电视版 v1.1</div></div>"
+        + "<div class=tip>Flux 电视版 v1.2（直播+影音库）</div></div>"
         + "<div class=card><h2>AirPlay 日志</h2>"
         + "<div class=row><button class=stop onclick=\"loadAirplayLog()\">查看日志</button>"
         + "<button class=stop onclick=\"copyAirplayLog()\">一键复制</button></div>"
         + "<button class=stop onclick=\"clearAirplayLog()\" style=\"margin-top:8px\">清除日志</button>"
-        + "<textarea id=airplayLog readonly style=\"width:100%;height:300px;margin-top:12px;box-sizing:border-box\"></textarea></div>"
+        + "<textarea id=airplayLog readonly style=\"display:none;width:100%;height:300px;margin-top:12px;box-sizing:border-box\"></textarea></div>"
+        + "<div class=card><h2>影音库日志</h2>"
+        + "<div class=row><button class=stop onclick=\"loadLibraryLog()\">查看日志</button>"
+        + "<button class=stop onclick=\"copyLibraryLog()\">一键复制</button></div>"
+        + "<button class=stop onclick=\"clearLibraryLog()\" style=\"margin-top:8px\">清除日志</button>"
+        + "<textarea id=libraryLog readonly style=\"display:none;width:100%;height:300px;margin-top:12px;box-sizing:border-box\"></textarea></div>"
         + "</div><div id=sec-links style=\"display:none\">"
         + "<div class=card><h2>推送历史</h2>"
         + "<button class=stop onclick=\"clearHistory()\" style=\"margin:0 0 12px\">一键清除</button>"
@@ -557,10 +608,17 @@ public class PushServer {
         + "+'<div style=\"display:flex;gap:8px\">'"
         + "+'<button style=\"margin-top:10px\" onclick=\"playIdx('+i+')\">播放</button>'"
         + "+'<button class=stop style=\"margin-top:10px\" onclick=\"copyIdx('+i+')\">复制</button>'"
+        + "+'<button class=stop style=\"margin-top:10px\" onclick=\"toggleEdit('+i+')\">编辑</button>'"
 
 
         + "+'<button class=stop style=\"margin-top:10px\" onclick=\"delIdx('+i+')\">删除</button>'"
-        + "+'</div></div>';}"
+        + "+'</div>'"
+        + "+'<div id=editBox'+i+' style=\"display:none;margin-top:10px\">'"
+        + "+'<input id=editName'+i+' placeholder=\"名字\" value=\"'+escAttr(a.name)+'\">'"
+        + "+'<input id=editUrl'+i+' placeholder=\"链接\" value=\"'+escAttr(a.url)+'\" style=\"margin-top:8px\">'"
+        + "+'<input id=editGroup'+i+' placeholder=\"分组（留空=全部）\" value=\"'+escAttr(a.group||'')+'\" style=\"margin-top:8px\">'"
+        + "+'<div style=\"display:flex;gap:8px\"><button style=\"margin-top:10px\" onclick=\"saveEdit('+i+')\">保存</button>'"
+        + "+'<button class=stop style=\"margin-top:10px\" onclick=\"toggleEdit('+i+')\">取消</button></div></div></div>';}"
         + "if(!shown)h='<div class=tip>没有链接</div>';"
         + "document.getElementById('saved').innerHTML=h;}"
         + "function selected(){var r=[];var c=document.querySelectorAll('.sel:checked');"
@@ -579,7 +637,16 @@ public class PushServer {
         + "var b=new Blob([t],{type:'text/plain'});var a2=document.createElement('a');"
         + "a2.href=URL.createObjectURL(b);a2.download='selected.m3u';a2.click();}"
         + "function copyIdx(i){var t=allLinks[i].url;if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t);document.getElementById('msg').textContent='已复制';}else{prompt('复制链接',t);}}"
-        + "function editIdx(i){var a=allLinks[i];var n=prompt('名字',a.name);if(n===null)return;var u=prompt('链接',a.url);if(u===null)return;var g=prompt('分组（留空=全部）',a.group||'');if(g===null)return;post('/edit',{index:i,name:n,url:u,group:g},function(r){loadList();});}"
+        + "function escAttr(s){return esc(s||'').replace(/\"/g,'&quot;');}"
+        + "function toggleEdit(i){var b=document.getElementById('editBox'+i);"
+        + "b.style.display=b.style.display=='none'?'block':'none';}"
+        + "function saveEdit(i){var n=document.getElementById('editName'+i).value.trim();"
+        + "var u=document.getElementById('editUrl'+i).value.trim();"
+        + "var g=document.getElementById('editGroup'+i).value.trim();"
+        + "if(!u){document.getElementById('msg').textContent='链接不能为空';return;}"
+        + "post('/edit',{index:i,name:n,url:u,group:g},function(r){"
+        + "document.getElementById('msg').textContent='已保存';loadList();});}"
+        + "function editIdx(i){toggleEdit(i);}"
         + "var lpTimer=null;function lpStart(i){lpTimer=setTimeout(function(){editIdx(i);},600);}function lpEnd(){clearTimeout(lpTimer);}"
         + "function moveIdx(i,d){var to=i+d;if(to<0||to>=allLinks.length)return;"
         + "post('/move',{index:i,to:to},function(r){loadList();});}"
@@ -601,10 +668,12 @@ public class PushServer {
         + "x.send(f);}"
         + "function playUploaded(){post('/playuploaded',{},function(r){"
 +"document.getElementById('uploadProgress').textContent=r.msg;refresh();});}"
-+"function showTab(t){var secs=['push','links','manage','tools'];"
++"function showTab(t){var secs=['push','library','links','manage','tools'];"
 +"for(var i=0;i<secs.length;i++){var on=secs[i]==t;"
 +"document.getElementById('sec-'+secs[i]).style.display=on?'block':'none';"
 +"document.getElementById('tab-'+secs[i]).className=on?'on':'stop';}"
+
++"if(t=='library'){loadServers();}"
 +"}"
 +"function pasteParse(){var el=document.getElementById('parseText');el.value='';"
 +"function go(){if(el.value.trim()){parseLive(1);}else{el.focus();"
@@ -679,7 +748,8 @@ public class PushServer {
 +"clearTimeout(window._msgT);window._msgT=setTimeout(function(){"
 +"m.style.display='none';m.textContent='';},3000);}})"
 +".observe(m,{childList:true,characterData:true,subtree:true});})();loadStorage();setInterval(refresh,5000);"
-+"function loadAirplayLog(){var x=new XMLHttpRequest();x.open('GET','/airplaylog',true);"
++"function loadAirplayLog(){document.getElementById('airplayLog').style.display='block';"
++"var x=new XMLHttpRequest();x.open('GET','/airplaylog',true);"
 +"x.onload=function(){document.getElementById('airplayLog').value=x.responseText;};"
 +"x.send();}"
 +"function copyAirplayLog(){var t=document.getElementById('airplayLog');"
@@ -691,6 +761,73 @@ public class PushServer {
 +"var x=new XMLHttpRequest();x.open('POST','/clearairplaylog',true);"
 +"x.onload=function(){loadAirplayLog();"
 +"document.getElementById('msg').textContent='日志已清除';};x.send();}"
++"function loadLibraryLog(){document.getElementById('libraryLog').style.display='block';"
++"var x=new XMLHttpRequest();x.open('GET','/librarylog',true);"
++"x.onload=function(){document.getElementById('libraryLog').value=x.responseText;};"
++"x.send();}"
++"function copyLibraryLog(){var t=document.getElementById('libraryLog');"
++"if(!t.value){loadLibraryLog();}"
++"t.focus();t.select();t.setSelectionRange(0,t.value.length);"
++"var done=false;try{done=document.execCommand('copy');}catch(e){}"
++"document.getElementById('msg').textContent=done?'日志已复制':'已全选，长按文本复制';}"
++"function clearLibraryLog(){if(!confirm('确定清除影音库日志？'))return;"
++"var x=new XMLHttpRequest();x.open('POST','/clearlibrarylog',true);"
++"x.onload=function(){loadLibraryLog();"
++"document.getElementById('msg').textContent='日志已清除';};x.send();}"
++"var _srvMode=0;"
++"function srvMode(m){_srvMode=m;"
++"document.getElementById('srvTabSmb').className=m==0?'':'stop';"
++"document.getElementById('srvTabDav').className=m==1?'':'stop';"
++"document.getElementById('srvShare').style.display=m==0?'block':'none';"
++"document.getElementById('srvHost').placeholder=m==0?'地址（如 192.168.1.2）':'地址（如 http://192.168.1.8:8080/dav）';}"
++"var _editId='';var _servers=[];"
++"function addServer(){var host=document.getElementById('srvHost').value.trim();"
++"if(!host){document.getElementById('msg').textContent='请填写地址';return;}"
++"post('/addserver',srvData(host),function(r){"
++"document.getElementById('msg').textContent=r.msg;"
++"if(r.ok){cancelEdit();loadServers();}});}"
++"function srvData(host){return {mode:_srvMode,"
++"name:document.getElementById('srvName').value.trim(),host:host,"
++"share:document.getElementById('srvShare').value.trim(),"
++"user:document.getElementById('srvUser').value.trim(),"
++"pass:document.getElementById('srvPass').value};}"
++"function saveServer(){if(!_editId){"
++"document.getElementById('msg').textContent='先在下面列表点一条服务器的编辑';return;}"
++"var host=document.getElementById('srvHost').value.trim();"
++"if(!host){document.getElementById('msg').textContent='请填写地址';return;}"
++"var data=srvData(host);data.id=_editId;"
++"post('/editserver',data,function(r){"
++"document.getElementById('msg').textContent=r.msg;"
++"if(r.ok){cancelEdit();loadServers();}});}"
++"function editServer(i){var s=_servers[i];if(!s)return;_editId=s.id||'';"
++"srvMode(s.mode);document.getElementById('srvName').value=s.name||'';"
++"document.getElementById('srvHost').value=s.host||'';"
++"document.getElementById('srvShare').value=s.share||'';"
++"document.getElementById('srvUser').value=s.user||'';"
++"document.getElementById('srvPass').value='';"
++"document.getElementById('srvPass').placeholder='密码（留空不改）';"
++"document.getElementById('srvSave').style.opacity='1';"
++"document.getElementById('srvCancel').style.display='block';"
++"window.scrollTo(0,0);}"
++"function cancelEdit(){_editId='';"
++"document.getElementById('srvSave').style.opacity='.45';"
++"document.getElementById('srvCancel').style.display='none';"
++"document.getElementById('srvPass').placeholder='密码';"
++"['srvName','srvHost','srvShare','srvUser','srvPass'].forEach(function(id){"
++"document.getElementById(id).value='';});}"
++"function loadServers(){var x=new XMLHttpRequest();x.open('GET','/libraryservers',true);"
++"x.onload=function(){try{var list=JSON.parse(x.responseText);_servers=list;var h='';"
++"if(!list.length)h='<div class=tip>还没有服务器</div>';"
++"for(var i=0;i<list.length;i++){var s=list[i];"
++"h+='<div class=item style=\"padding:11px 13px;border-radius:11px;margin-bottom:8px\">'"
++"+'<b>'+esc(s.name||s.host)+'</b> <span class=tip>'+(s.mode==0?'SMB':'WebDAV')+' · '"
++"+esc(s.host)+(s.share?' / '+esc(s.share):'')+(s.user?' · '+esc(s.user):'')+'</span>'"
++"+'<button class=stop style=\"width:auto;padding:7px 16px;margin:0;float:right;font-size:14px\" onclick=\"editServer('+i+')\">编辑</button></div>';}"
++"document.getElementById('srvList').innerHTML=h;}catch(e){}};x.send();}"
++"loadServers();"
++"setInterval(function(){if(document.getElementById('sec-tools').style.display=='none')return;"
++"if(document.getElementById('airplayLog').style.display!='none')loadAirplayLog();"
++"if(document.getElementById('libraryLog').style.display!='none')loadLibraryLog();},3000);"
 +"function loadStorage(){var x=new XMLHttpRequest();x.open('GET','/storage',true);"
 +"x.onreadystatechange=function(){if(x.readyState==4&&x.status==200){try{"
 +"var s=JSON.parse(x.responseText);"

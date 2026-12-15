@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+<!--
+  浅色（白天）主题：默认资源。深色值在 values-night/colors.xml 里，
+  两边必须保持同名同套，App 里切换主题靠 uiMode 切换（见 Theme.java）。
+-->
+
+    <!-- 背景与层次 -->
+    <color name="lumo_bg">#F5F7FB</color>
+    <color name="lumo_bg_deep">#FFFFFF</color>
+    <color name="lumo_bg_a">#EEF2F9</color>
+    <color name="lumo_bg_b">#FFFFFF</color>
+    <color name="lumo_card">#FFFFFF</color>
+    <color name="lumo_card_press">#EFF4FC</color>
+    <color name="lumo_card_focus">#E7EFFE</color>
+    <color name="lumo_stroke">#DCE4EF</color>
+    <color name="lumo_surface">#FFFFFF</color>
+    <color name="lumo_surface_stroke">#E3EAF3</color>
+    <color name="lumo_list_stroke">#E6ECF5</color>
+    <color name="lumo_divider">#E6ECF5</color>
+
+    <!-- 品牌色 -->
+    <color name="lumo_accent">#2563EB</color>
+    <color name="lumo_accent_light">#1D4ED8</color>
+    <color name="lumo_accent2">#16A34A</color>
+    <color name="lumo_warn">#D97706</color>
+
+    <!-- 文字 -->
+    <color name="lumo_text_primary">#0F172A</color>
+    <color name="lumo_text_secondary">#52607A</color>
+    <color name="lumo_text_tertiary">#8C99AD</color>
+    <color name="lumo_text_body">#334155</color>
+    <color name="lumo_text_muted">#64748B</color>
+    <color name="lumo_text_danger">#DC2626</color>
+
+    <!-- 对话框 / 输入框 -->
+    <color name="lumo_dialog_fill">#FFFFFF</color>
+    <color name="lumo_dialog_stroke">#DFE6F0</color>
+    <color name="lumo_input_fill">#F2F5FA</color>
+    <color name="lumo_input_stroke">#D8E1EC</color>
+    <color name="lumo_input_focus_fill">#FFFFFF</color>
+
+    <!-- 按钮 -->
+    <color name="lumo_rail_fill">#FFFFFF</color>
+    <color name="lumo_rail_focus">#E7EFFE</color>
+    <color name="lumo_btn_ghost_fill">#F3F6FB</color>
+    <color name="lumo_btn_ghost_press">#E6ECF5</color>
+    <color name="lumo_btn_ghost_focus">#E7EFFE</color>
+    <color name="lumo_btn_primary_press">#1E40AF</color>
+    <color name="lumo_btn_primary_a">#3B82F6</color>
+    <color name="lumo_btn_primary_b">#2563EB</color>
+    <color name="lumo_icon_press_fill">#142563EB</color>
+    <color name="lumo_icon_focus_fill">#1F2563EB</color>
+    <color name="lumo_tab_off_fill">#EEF2F9</color>
+    <color name="lumo_pill_fill">#EEF2F9</color>
+
+    <!-- 文件类型徽标（浅色底 + 深字） -->
+    <color name="lumo_badge_dir">#DBEAFE</color>
+    <color name="lumo_badge_smb">#DCFCE7</color>
+    <color name="lumo_badge_webdav">#DBEAFE</color>
+    <color name="lumo_badge_usb">#FEF3C7</color>
+    <color name="lumo_badge_video">#DCFCE7</color>
+    <color name="lumo_badge_image">#FEF3C7</color>
+    <color name="lumo_badge_file">#E5E7EB</color>
+    <color name="lumo_badge_text">#0F172A</color>
+    <!-- 兼容旧命名 -->
+    <color name="lumo_smb_badge">#DCFCE7</color>
+    <color name="lumo_webdav_badge">#DBEAFE</color>
+    <color name="lumo_usb_badge">#FEF3C7</color>
+
+    <!-- ===== 播放器界面（盖在视频上的那一层，v1.40 起跟着主题走） ===== -->
+    <!-- 浅色主题：磨砂白玻璃 + 深字，画面再亮也看得清 -->
+    <color name="lumo_player_panel">#F2FFFFFF</color>
+    <color name="lumo_player_panel_stroke">#260B0F17</color>
+    <color name="lumo_player_btn_fill">#120B0F17</color>
+    <color name="lumo_player_btn_stroke">#1F0B0F17</color>
+    <color name="lumo_player_btn_press">#D9E6FA</color>
+    <color name="lumo_player_btn_focus">#E7EFFE</color>
+    <color name="lumo_player_btn_focus_stroke">#2563EB</color>
+    <color name="lumo_player_hud_fill">#F2FFFFFF</color>
+    <color name="lumo_player_track">#2E0B0F17</color>
+    <color name="lumo_player_thumb">#2563EB</color>
+    <color name="lumo_player_top_from">#E6FFFFFF</color>
+    <color name="lumo_player_top_to">#00FFFFFF</color>
+
+
+
+    <item name="dlg_scroll" type="id" />
+
+
+
+    <string name="lumo_app_name">影音库</string>
+    <string name="lumo_main_title">选择连接方式</string>
+    <string name="lumo_brand">影音库</string>
+    <string name="lumo_brand_sub">家庭影音中心</string>
+    <string name="lumo_main_slogan">选一个影库开始播放</string>
+
+    <string name="lumo_section_servers">我的服务器</string>
+    <string name="lumo_section_usb">U 盘 / 移动存储</string>
+
+    <string name="lumo_smb">SMB 网络共享</string>
+    <string name="lumo_smb_desc">连接 NAS / Windows 共享文件夹</string>
+    <string name="lumo_webdav">WebDAV 网盘</string>
+    <string name="lumo_webdav_desc">连接 AList / 坚果云等网盘</string>
+
+    <string name="lumo_host">服务器地址</string>
+    <string name="lumo_host_hint_smb">例如 192.168.1.100</string>
+    <string name="lumo_host_hint_webdav">http://192.168.1.100:5244/dav</string>
+    <string name="lumo_share">共享文件夹名</string>
+    <string name="lumo_share_hint">例如 video 或 public</string>
+    <string name="lumo_username">用户名</string>
+    <string name="lumo_username_hint">可留空（匿名访问）</string>
+    <string name="lumo_password">密码</string>
+    <string name="lumo_connect">连接</string>
+    <string name="lumo_history">我的服务器（点一下直连）</string>
+    <string name="lumo_auto_connect">启动时自动连接上次的服务器</string>
+    <string name="lumo_connecting">正在连接…</string>
+    <string name="lumo_empty_hint">请填写完整信息</string>
+    <string name="lumo_browse_title">文件浏览</string>
+    <string name="lumo_loading">加载中…</string>
+    <string name="lumo_empty_dir">此目录为空</string>
+    <string name="lumo_parent_dir">返回上级目录</string>
+    <string name="lumo_back">返回</string>
+    <string name="lumo_diag">诊断日志 / 播放引擎</string>
+
+    <!-- v1.26 新增 -->
+    <string name="lumo_add_server">添加服务器</string>
+    <string name="lumo_add_server_title">添加服务器</string>
+    <string name="lumo_add_server_hint">SMB 与 WebDAV 都在这里添加</string>
+    <string name="lumo_save_and_connect">保存并连接</string>
+    <string name="lumo_cancel">取消</string>
+    <string name="lumo_refresh_usb">刷新 U 盘</string>
+    <string name="lumo_auto_connect_short">开机自动连接</string>
+    <string name="lumo_no_server">还没有服务器\n点右侧 ＋ 号添加 SMB 或 WebDAV 地址</string>
+    <string name="lumo_no_usb">未检测到 U 盘\n插入后会自动出现在这里</string>
+    <string name="lumo_card_hint">点击打开 · 长按可编辑 / 删除</string>
+    <string name="lumo_on">开</string>
+    <string name="lumo_off">关</string>
+    <string name="lumo_section_continue">继续观看</string>
+
+
+
+    <!-- 播放器主控按钮：等宽大按钮，电视焦点态和手机触摸都好看 -->
+    <style name="lumo_PlayerBtn">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">52dp</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:textColor">#FFFFFF</item>
+        <item name="android:background">@drawable/lumo_player_btn</item>
+        <item name="android:gravity">center</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:paddingLeft">4dp</item>
+        <item name="android:paddingRight">4dp</item>
+    </style>
+
+    <!-- 次要功能小按钮 -->
+    <style name="lumo_PlayerBtnSmall" parent="lumo_PlayerBtn">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">52dp</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:textColor">#FFFFFF</item>
+        <item name="android:paddingLeft">16dp</item>
+        <item name="android:paddingRight">16dp</item>
+        <item name="android:layout_marginLeft">8dp</item>
+    </style>
+
+</resources>

@@ -248,6 +248,9 @@ public class MainActivity extends Activity
                 }
             };
             io.github.airplayreceiver.android.ReceiverService.start(this);
+            KeepAliveService.start(this);
+            // 上次推送安装取消/中断留下的安装包，启动时清掉
+            UpdateReceiver.cleanupInstallFile(this, true);
         } catch (Throwable ignored) {
         }
         try {
@@ -262,6 +265,10 @@ public class MainActivity extends Activity
             public void run() { HuyaSigner.syncTime(); }
         }).start();
         showPage(PAGE_HOME);
+        if (getIntent() != null
+                && getIntent().getBooleanExtra("openSettings", false)) {
+            openSettings();
+        }
         showLastCrashIfAny();
         handler.postDelayed(new Runnable() {
             public void run() {
@@ -654,6 +661,40 @@ public class MainActivity extends Activity
 
     }
 
+    /** 一级页签按钮（直播/影音库/最近播放），焦点样式与分组页签一致 */
+    private Button sectionTab(String label, boolean active, final Runnable action) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setTextSize(20);
+        b.setFocusable(true);
+        b.setPadding(dp(26), dp(10), dp(26), dp(10));
+        final boolean isActive = active;
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(active ? 0xFF1565C0 : lightMode ? 0xFFE3E8EF : 0xFF2A2A2A);
+        bg.setCornerRadius(dp(8));
+        b.setBackgroundDrawable(bg);
+        b.setTextColor(lightMode && !active ? 0xFF1A1A1A : Color.WHITE);
+        b.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            public void onFocusChange(View v, boolean hasFocus) {
+                GradientDrawable d = new GradientDrawable();
+                d.setColor(hasFocus ? 0xFF1976D2
+                        : isActive ? 0xFF1565C0 : lightMode ? 0xFFE3E8EF : 0xFF2A2A2A);
+                if (hasFocus) d.setStroke(dp(4), Color.WHITE);
+                d.setCornerRadius(dp(8));
+                v.setBackgroundDrawable(d);
+            }
+        });
+        b.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { action.run(); }
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.rightMargin = dp(12);
+        b.setLayoutParams(lp);
+        return b;
+    }
+
     private void buildHomePage() {
         homePage = new LinearLayout(this);
         homePage.setOrientation(LinearLayout.VERTICAL);
@@ -680,6 +721,30 @@ public class MainActivity extends Activity
         });
         header.addView(settingsBtn);
         homePage.addView(header);
+
+        // 一级页签：直播 / 影音库（最近播放在下方分组里）
+        LinearLayout sectionTabs = new LinearLayout(this);
+        sectionTabs.setOrientation(LinearLayout.HORIZONTAL);
+        sectionTabs.setPadding(0, dp(16), 0, 0);
+        sectionTabs.addView(sectionTab("直播", true, new Runnable() {
+            public void run() {
+                groupFilter = null;
+                refreshHome();
+            }
+        }));
+        sectionTabs.addView(sectionTab("影音库", false, new Runnable() {
+            public void run() {
+                try {
+                    // 反射启动：影音库在后编译的包里，避免编译期依赖
+                    startActivity(new Intent(MainActivity.this,
+                            Class.forName("app.flux.live.lumo.LibraryActivity")));
+                    overridePendingTransition(0, 0);
+                } catch (Throwable t) {
+                    showToast("影音库打开失败：" + t.getMessage());
+                }
+            }
+        }));
+        homePage.addView(sectionTabs);
 
         LinearLayout pushRow = new LinearLayout(this);
         pushRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -853,6 +918,15 @@ public class MainActivity extends Activity
         if (playerIsPlaying()) playerPause();
         statusText = "未播放";
         showPage(PAGE_HOME);
+    }
+
+    @Override
+    protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent != null && intent.getBooleanExtra("openSettings", false)) {
+            openSettings();
+        }
     }
 
     private void openSettings() {
@@ -1292,11 +1366,96 @@ public class MainActivity extends Activity
         settingRows.add("开机自动播放：" + (autoPlay ? "开" : "关"));
         settingRows.add("定时关闭：" + (sleepMinutes == 0 ? "关" : sleepMinutes + "分钟"));
         settingRows.add("浅色模式：" + (lightMode ? "开" : "关"));
+        settingRows.add("影音库播放引擎：" + libStr("getEngineName"));
+        settingRows.add("影音库渲染方式：" + libName("RENDER_NAMES", "getRenderMode"));
+        settingRows.add("影音库记忆播放进度：" + (libBool("isResumeEnabled") ? "开" : "关"));
+        settingRows.add("影音库长按加速：" + libHoldSpeed());
+        settingRows.add("影音库继续观看卡片：" + (libBool("isContinueEnabled") ? "开" : "关"));
+        settingRows.add("影音库启动自动连接：" + (libBool("isAutoConnect") ? "开" : "关"));
+        settingRows.add("影音库 SMB 协议：" + libName("SMB_PROTO_NAMES", "getSmbProtocol"));
         settingRows.add("检测链接死活");
         settingRows.add("删除失效链接");
         settingRows.add("推送二维码");
-        settingRows.add("版本：v1");
+        settingRows.add("版本：v1.2");
         settingsAdapter.notifyDataSetChanged();
+    }
+
+    private Object libConfig(String method, Class<?>[] types, Object... args) {
+        try {
+            Class<?> cfg = Class.forName("app.flux.live.lumo.Config");
+            return cfg.getMethod(method, types).invoke(null, args);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private String libStr(String method) {
+        Object v = libConfig(method,
+                new Class<?>[]{android.content.Context.class}, this);
+        return v == null ? "-" : String.valueOf(v);
+    }
+
+    private boolean libBool(String method) {
+        Object v = libConfig(method,
+                new Class<?>[]{android.content.Context.class}, this);
+        return v instanceof Boolean && (Boolean) v;
+    }
+
+    private int libInt(String method) {
+        Object v = libConfig(method,
+                new Class<?>[]{android.content.Context.class}, this);
+        return v instanceof Number ? ((Number) v).intValue() : 0;
+    }
+
+    private String libName(String field, String method) {
+        try {
+            Class<?> cfg = Class.forName("app.flux.live.lumo.Config");
+            String[] names = (String[]) cfg.getField(field).get(null);
+            int i = libInt(method);
+            return i >= 0 && i < names.length ? names[i] : "-";
+        } catch (Throwable t) {
+            return "-";
+        }
+    }
+
+    private String libHoldSpeed() {
+        Object v = libConfig("getHoldSpeed",
+                new Class<?>[]{android.content.Context.class}, this);
+        return v instanceof Number
+                ? ((Number) v).intValue() + "×" : "-";
+    }
+
+    private void libToggle(String getter, String setter) {
+        libConfig(setter,
+                new Class<?>[]{android.content.Context.class, boolean.class},
+                this, !libBool(getter));
+    }
+
+    private void libCycle(String getter, String setter, int count) {
+        libConfig(setter,
+                new Class<?>[]{android.content.Context.class, int.class},
+                this, (libInt(getter) + 1) % count);
+    }
+
+    private void libCycleEngine() {
+        int count = 5;
+        try {
+            count = Class.forName("app.flux.live.lumo.Config")
+                    .getField("ENGINE_COUNT").getInt(null);
+        } catch (Throwable ignored) {
+        }
+        libCycle("getEngine", "setEngine", count);
+        showToast("影音库播放引擎：" + libStr("getEngineName"));
+    }
+
+    private void libNextHoldSpeed() {
+        Object next = libConfig("nextHoldSpeed",
+                new Class<?>[]{android.content.Context.class}, this);
+        if (next instanceof Number) {
+            libConfig("setHoldSpeed",
+                    new Class<?>[]{android.content.Context.class, float.class},
+                    this, ((Number) next).floatValue());
+        }
     }
 
     private String aspectName() {
@@ -1345,9 +1504,37 @@ public class MainActivity extends Activity
                 refreshHome();
                 break;
             case 5:
+                libCycleEngine();
+                refreshSettings();
+                break;
+            case 6:
+                libCycle("getRenderMode", "setRenderMode", 3);
+                refreshSettings();
+                break;
+            case 7:
+                libToggle("isResumeEnabled", "setResumeEnabled");
+                refreshSettings();
+                break;
+            case 8:
+                libNextHoldSpeed();
+                refreshSettings();
+                break;
+            case 9:
+                libToggle("isContinueEnabled", "setContinueEnabled");
+                refreshSettings();
+                break;
+            case 10:
+                libToggle("isAutoConnect", "setAutoConnect");
+                refreshSettings();
+                break;
+            case 11:
+                libCycle("getSmbProtocol", "setSmbProtocol", 3);
+                refreshSettings();
+                break;
+            case 12:
                 checkLinksHealth();
                 break;
-            case 6: {
+            case 13: {
                 int before = channels.size();
                 java.util.Iterator<Channel> it = channels.iterator();
                 while (it.hasNext()) {
@@ -1358,7 +1545,7 @@ public class MainActivity extends Activity
                 showToast("已删除 " + (before - channels.size()) + " 条失效链接");
                 break;
             }
-            case 7:
+            case 14:
                 showPushDialog();
                 break;
             default:
@@ -1412,66 +1599,7 @@ public class MainActivity extends Activity
         }
     }
 
-    private final java.util.Map<String, android.graphics.Bitmap> coverCache =
-            new java.util.HashMap<String, android.graphics.Bitmap>();
 
-    private void loadCover(final android.widget.ImageView view,
-            final Channel channel) {
-        if (channel.cover == null || channel.cover.length() == 0) {
-            view.setVisibility(View.GONE);
-            return;
-        }
-        view.setVisibility(View.VISIBLE);
-        final String key = channel.cover;
-        view.setTag(key);
-        android.graphics.Bitmap cached = coverCache.get(key);
-        if (cached != null) {
-            view.setImageBitmap(cached);
-            return;
-        }
-        view.setImageBitmap(null);
-        new Thread(new Runnable() {
-            public void run() {
-                try {
-                    java.io.File dir = new java.io.File(getFilesDir(), "covers");
-                    dir.mkdirs();
-                    java.io.File file = new java.io.File(dir,
-                            Integer.toHexString(key.hashCode()) + ".jpg");
-                    if (!file.exists()) {
-                        java.net.HttpURLConnection conn =
-                                (java.net.HttpURLConnection)
-                                        new java.net.URL(key.replaceFirst("^https://", "http://")).openConnection();
-                        Fetcher.applyTls(conn);
-                        conn.setConnectTimeout(8000);
-                        conn.setReadTimeout(8000);
-                        java.io.InputStream in = conn.getInputStream();
-                        java.io.FileOutputStream out =
-                                new java.io.FileOutputStream(file);
-                        byte[] buf = new byte[8192];
-                        int n;
-                        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-                        out.close();
-                        in.close();
-                        trimCoverCache(dir);
-                    }
-                    final android.graphics.Bitmap bmp =
-                            android.graphics.BitmapFactory.decodeFile(
-                                    file.getAbsolutePath());
-                    if (bmp != null) {
-                        coverCache.put(key, bmp);
-                        handler.post(new Runnable() {
-                            public void run() {
-                                if (key.equals(view.getTag())) {
-                                    view.setImageBitmap(bmp);
-                                }
-                            }
-                        });
-                    }
-                } catch (Throwable ignored) {
-                }
-            }
-        }).start();
-    }
 
     private void trimCoverCache(java.io.File dir) {
         try {
@@ -2559,11 +2687,118 @@ public class MainActivity extends Activity
     public void onPushUrl(final String url, final String name, final String referer) {
         handler.post(new Runnable() {
             public void run() {
+                if (isLibraryLink(url)) {
+                    playLibraryLink(url, name);
+                    return;
+                }
                 bringToFrontAndRun(new Runnable() {
                     public void run() { handleIncomingUrl(url, name, referer); }
                 });
             }
         });
+    }
+
+    /** 影音库链接：smb://、file://、本地路径、http(s) 视频文件直链 */
+    private boolean isLibraryLink(String url) {
+        if (url == null) return false;
+        String u = url.trim().toLowerCase();
+        if (u.startsWith("smb://") || u.startsWith("file://") || u.startsWith("/")) {
+            return true;
+        }
+        if (u.startsWith("http://") || u.startsWith("https://")) {
+            String path = u;
+            int q = path.indexOf('?');
+            if (q >= 0) path = path.substring(0, q);
+            String[] exts = {".mkv", ".mp4", ".avi", ".mov", ".wmv", ".flv",
+                    ".rmvb", ".m4v", ".mpg", ".mpeg", ".iso"};
+            for (String e : exts) {
+                if (path.endsWith(e)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** 手机推影音链接：组装影音库播放器参数（反射启动，包后编译） */
+    private void playLibraryLink(String rawUrl, String name) {
+        try {
+            String u = rawUrl.trim();
+            Intent intent = new Intent(this,
+                    Class.forName("app.flux.live.lumo.LibraryPlayerActivity"));
+            String lower = u.toLowerCase();
+            String user = "";
+            String pass = "";
+            if (lower.startsWith("smb://") || lower.startsWith("http://")
+                    || lower.startsWith("https://")) {
+                int authStart = u.indexOf("://") + 3;
+                int slash = u.indexOf('/', authStart);
+                int at = u.lastIndexOf('@', slash < 0 ? u.length() : slash);
+                if (at >= authStart) {
+                    String userInfo = u.substring(authStart, at);
+                    int colon = userInfo.indexOf(':');
+                    user = colon >= 0 ? userInfo.substring(0, colon) : userInfo;
+                    pass = colon >= 0 ? userInfo.substring(colon + 1) : "";
+                    user = java.net.URLDecoder.decode(user, "UTF-8");
+                    pass = java.net.URLDecoder.decode(pass, "UTF-8");
+                    u = u.substring(0, authStart) + u.substring(at + 1);
+                    lower = u.toLowerCase();
+                }
+            }
+            if (lower.startsWith("smb://")) {
+                intent.putExtra("mode", 0);
+                intent.putExtra("url", u);
+                String rest = u.substring(6);
+                int s1 = rest.indexOf('/');
+                String hostPort = s1 >= 0 ? rest.substring(0, s1) : rest;
+                String tail = s1 >= 0 ? rest.substring(s1 + 1) : "";
+                int s2 = tail.indexOf('/');
+                intent.putExtra("host", hostPort);
+                intent.putExtra("share", s2 >= 0 ? tail.substring(0, s2) : tail);
+                String path = s2 >= 0 ? tail.substring(s2) : "";
+                intent.putExtra("folder", parentPath(path));
+                if (name == null || name.length() == 0) name = fileName(path);
+            } else if (lower.startsWith("http://") || lower.startsWith("https://")) {
+                java.net.URL url = new java.net.URL(u);
+                intent.putExtra("mode", 1);
+                intent.putExtra("url", u);
+                int port = url.getPort() > 0 ? url.getPort()
+                        : "https".equals(url.getProtocol()) ? 443 : 80;
+                intent.putExtra("host", url.getProtocol() + "://" + url.getHost()
+                        + ((port == 80 || port == 443) ? "" : ":" + port));
+                intent.putExtra("folder", parentPath(url.getPath()));
+                if (name == null || name.length() == 0) name = fileName(url.getPath());
+            } else {
+                String path = lower.startsWith("file://")
+                        ? android.net.Uri.parse(u).getPath() : u;
+                intent.putExtra("mode", 2);
+                intent.putExtra("url", path);
+                intent.putExtra("folder", parentPath(path));
+                if (name == null || name.length() == 0) name = fileName(path);
+            }
+            intent.putExtra("name", name == null ? "" : name);
+            intent.putExtra("user", user);
+            intent.putExtra("pass", pass);
+            startActivity(intent);
+            showToast("手机推送：" + name);
+        } catch (Throwable t) {
+            showToast("影音链接打开失败：" + t.getMessage());
+        }
+    }
+
+    private String parentPath(String path) {
+        if (path == null) return "";
+        int i = path.lastIndexOf('/');
+        return i > 0 ? path.substring(0, i) : "";
+    }
+
+    private String fileName(String path) {
+        if (path == null || path.length() == 0) return "推送播放";
+        int i = path.lastIndexOf('/');
+        String n = i >= 0 ? path.substring(i + 1) : path;
+        try {
+            n = java.net.URLDecoder.decode(n, "UTF-8");
+        } catch (Exception ignored) {
+        }
+        return n.length() == 0 ? "推送播放" : n;
     }
 
     public void onPushPlaylistText(final String text) {
@@ -2684,11 +2919,42 @@ public class MainActivity extends Activity
         handler.post(new Runnable() {
             public void run() {
                 try {
-                    java.io.File apk = new java.io.File(getFilesDir(), "update.apk");
+                    // 安装包必须放在安装器能读到的位置：放应用私有目录时
+                    // 乐视的「应用包安装程序」读不到文件会直接崩溃
+                    // （已停止运行）。优先放公共 Download 目录。
+                    java.io.File apk = null;
+                    try {
+                        if (android.os.Environment.MEDIA_MOUNTED.equals(
+                                android.os.Environment.getExternalStorageState())) {
+                            java.io.File dir = android.os.Environment
+                                    .getExternalStoragePublicDirectory(
+                                            android.os.Environment.DIRECTORY_DOWNLOADS);
+                            if (dir != null && (dir.isDirectory() || dir.mkdirs())) {
+                                apk = new java.io.File(dir, "flux-install.apk");
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                    if (apk == null) {
+                        apk = new java.io.File(getFilesDir(), "update.apk");
+                    }
                     java.io.FileOutputStream fos = new java.io.FileOutputStream(apk);
                     fos.write(data);
                     fos.close();
                     apk.setReadable(true, false);
+                    // 推的是 Flux 自己：覆盖安装必然杀进程，置标记让
+                    // UpdateReceiver 在装完后自动重新打开，不停在桌面
+                    try {
+                        android.content.pm.PackageInfo info = getPackageManager()
+                                .getPackageArchiveInfo(apk.getAbsolutePath(), 0);
+                        if (info != null && getPackageName().equals(info.packageName)) {
+                            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                    .putLong(UpdateReceiver.PREF,
+                                            System.currentTimeMillis())
+                                    .commit();
+                        }
+                    } catch (Throwable ignored) {
+                    }
                     android.content.Intent intent = new android.content.Intent(
                             android.content.Intent.ACTION_VIEW);
                     intent.setDataAndType(android.net.Uri.fromFile(apk),
@@ -2953,6 +3219,24 @@ public class MainActivity extends Activity
                     // Composite every window (dialogs are separate windows,
                     // root drawing cache alone misses crash dialogs).
                     java.util.List<View> roots = new ArrayList<View>();
+                    // 以当前前台 Activity 的窗口为底（影音库在前台就截影音库，
+                    // 不能用已暂停的主界面窗口），再叠它上面的弹窗窗口
+                    View base = null;
+                    try {
+                        Object ref = Class.forName("app.flux.live.FluxApp")
+                                .getField("topActivity").get(null);
+                        android.app.Activity top = ref == null ? null
+                                : (android.app.Activity)
+                                        ((java.lang.ref.WeakReference<?>) ref).get();
+                        if (top != null && !top.isFinishing()) {
+                            base = top.getWindow().getDecorView().getRootView();
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                    if (base == null) {
+                        base = getWindow().getDecorView().getRootView();
+                    }
+                    roots.add(base);
                     try {
                         Class<?> wmg = Class.forName(
                                 "android.view.WindowManagerGlobal");
@@ -2960,11 +3244,19 @@ public class MainActivity extends Activity
                         java.lang.reflect.Field f = wmg.getDeclaredField("mViews");
                         f.setAccessible(true);
                         java.util.List<?> views = (java.util.List<?>) f.get(inst);
-                        for (Object v : views) roots.add((View) v);
+                        for (Object v : views) {
+                            View rv = (View) v;
+                            if (rv == base) continue;
+                            // 只叠弹窗类窗口（尺寸小于全屏或带焦点），
+                            // 其它 Activity 的整屏窗口不画，免得盖住前台
+                            if (rv.getWindowVisibility() == View.VISIBLE
+                                    && rv.getVisibility() == View.VISIBLE
+                                    && (rv.getWidth() < base.getWidth()
+                                            || rv.getHeight() < base.getHeight())) {
+                                roots.add(rv);
+                            }
+                        }
                     } catch (Throwable ignored) {
-                    }
-                    if (roots.isEmpty()) {
-                        roots.add(getWindow().getDecorView().getRootView());
                     }
                     int w = 0;
                     int h = 0;
@@ -2978,14 +3270,17 @@ public class MainActivity extends Activity
                     android.graphics.Canvas canvas =
                             new android.graphics.Canvas(bmp);
                     for (View r : roots) {
-                        r.setDrawingCacheEnabled(true);
-                        android.graphics.Bitmap cache = r.getDrawingCache();
-                        if (cache != null) {
-                            int[] loc = new int[2];
-                            r.getLocationOnScreen(loc);
-                            canvas.drawBitmap(cache, loc[0], loc[1], null);
+                        // 直接 draw 到软件画布：drawing cache 在硬件加速下
+                        // 经常拿不到弹窗内容（闪退原因弹窗截不到就是这个）
+                        int[] loc = new int[2];
+                        r.getLocationOnScreen(loc);
+                        canvas.save();
+                        canvas.translate(loc[0], loc[1]);
+                        try {
+                            r.draw(canvas);
+                        } catch (Throwable ignored) {
                         }
-                        r.setDrawingCacheEnabled(false);
+                        canvas.restore();
                     }
                     java.io.ByteArrayOutputStream bos =
                             new java.io.ByteArrayOutputStream();
@@ -3067,6 +3362,158 @@ public class MainActivity extends Activity
 
     public void clearAirplayLog() {
         io.github.airplayreceiver.android.ReceiverService.clearLog(this);
+    }
+
+    /** 后端影音页添加服务器：解析地址后写入影音库服务器列表 */
+    public String addLibraryServer(int mode, String name, String host, String share,
+                                   String user, String pass) {
+        try {
+            if (host == null || host.trim().length() == 0) return "请填写地址";
+            host = host.trim();
+            share = share == null ? "" : share.trim();
+            if (mode == 0) {
+                // 容错：smb://主机/共享、主机/共享、\\主机\共享
+                String h = host.replace('\\', '/');
+                if (h.toLowerCase().startsWith("smb://")) h = h.substring(6);
+                while (h.startsWith("/")) h = h.substring(1);
+                int slash = h.indexOf('/');
+                if (slash >= 0) {
+                    if (share.length() == 0) {
+                        String tail = h.substring(slash + 1);
+                        int s2 = tail.indexOf('/');
+                        share = s2 >= 0 ? tail.substring(0, s2) : tail;
+                    }
+                    h = h.substring(0, slash);
+                }
+                host = h;
+                if (host.length() == 0) return "地址无效";
+            } else {
+                if (!host.startsWith("http://") && !host.startsWith("https://")) {
+                    host = "http://" + host;
+                }
+                share = "";
+            }
+            Class<?> cfg = Class.forName("app.flux.live.lumo.Config");
+            cfg.getMethod("addHistory", android.content.Context.class, String.class,
+                    int.class, String.class, String.class, String.class, String.class)
+                    .invoke(null, this, name == null ? "" : name, mode, host, share,
+                            user == null ? "" : user, pass == null ? "" : pass);
+            final String show = (name != null && name.length() > 0) ? name : host;
+            handler.post(new Runnable() {
+                public void run() {
+                    showToast("影音库已添加服务器：" + show);
+                    sendBroadcast(new Intent("app.flux.live.LIBRARY_SERVERS_CHANGED"));
+                }
+            });
+            return null;
+        } catch (Throwable t) {
+            return "添加失败：" + t.getMessage();
+        }
+    }
+
+    /** 后端影音页编辑服务器（密码留空 = 不改原密码） */
+    public String updateLibraryServer(String id, int mode, String name, String host,
+                                      String share, String user, String pass) {
+        try {
+            if (id == null || id.length() == 0) return "记录不存在";
+            if (host == null || host.trim().length() == 0) return "请填写地址";
+            host = host.trim();
+            share = share == null ? "" : share.trim();
+            if (mode == 0) {
+                String h = host.replace('\\', '/');
+                if (h.toLowerCase().startsWith("smb://")) h = h.substring(6);
+                while (h.startsWith("/")) h = h.substring(1);
+                int slash = h.indexOf('/');
+                if (slash >= 0) {
+                    if (share.length() == 0) {
+                        String tail = h.substring(slash + 1);
+                        int s2 = tail.indexOf('/');
+                        share = s2 >= 0 ? tail.substring(0, s2) : tail;
+                    }
+                    h = h.substring(0, slash);
+                }
+                host = h;
+                if (host.length() == 0) return "地址无效";
+            } else {
+                if (!host.startsWith("http://") && !host.startsWith("https://")) {
+                    host = "http://" + host;
+                }
+                share = "";
+            }
+            Class<?> cfg = Class.forName("app.flux.live.lumo.Config");
+            if (pass == null || pass.length() == 0) {
+                Object cur = cfg.getMethod("findHistory",
+                        android.content.Context.class, String.class).invoke(null, this, id);
+                if (cur == null) return "这条记录已被删除";
+                pass = strField(cur.getClass(), cur, "pass");
+            }
+            Object ok = cfg.getMethod("updateHistoryById", android.content.Context.class,
+                    String.class, String.class, int.class, String.class, String.class,
+                    String.class, String.class)
+                    .invoke(null, this, id, name == null ? "" : name, mode, host, share,
+                            user == null ? "" : user, pass);
+            if (!Boolean.TRUE.equals(ok)) return "这条记录已被删除，未保存";
+            handler.post(new Runnable() {
+                public void run() {
+                    sendBroadcast(new Intent("app.flux.live.LIBRARY_SERVERS_CHANGED"));
+                }
+            });
+            return null;
+        } catch (Throwable t) {
+            return "保存失败：" + t.getMessage();
+        }
+    }
+
+    public String libraryServersJson() {
+        try {
+            Class<?> cfg = Class.forName("app.flux.live.lumo.Config");
+            java.util.List<?> list = (java.util.List<?>) cfg
+                    .getMethod("getHistory", android.content.Context.class)
+                    .invoke(null, this);
+            StringBuilder sb = new StringBuilder("[");
+            for (int i = 0; i < list.size(); i++) {
+                Object h = list.get(i);
+                Class<?> hc = h.getClass();
+                if (i > 0) sb.append(',');
+                sb.append("{\"id\":\"").append(jsonEsc(strField(hc, h, "id"))).append("\"");
+                sb.append(",\"mode\":").append(hc.getField("mode").getInt(h));
+                sb.append(",\"name\":\"").append(jsonEsc(strField(hc, h, "name"))).append("\"");
+                sb.append(",\"host\":\"").append(jsonEsc(strField(hc, h, "host"))).append("\"");
+                sb.append(",\"share\":\"").append(jsonEsc(strField(hc, h, "share"))).append("\"");
+                sb.append(",\"user\":\"").append(jsonEsc(strField(hc, h, "user"))).append("\"}");
+            }
+            return sb.append(']').toString();
+        } catch (Throwable t) {
+            return "[]";
+        }
+    }
+
+    private String strField(Class<?> c, Object o, String field) {
+        try {
+            Object v = c.getField(field).get(o);
+            return v == null ? "" : v.toString();
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    public String libraryLogText() {
+        try {
+            Object text = Class.forName("app.flux.live.lumo.LogBus")
+                    .getMethod("tail", int.class).invoke(null, 300);
+            String t = text == null ? "" : text.toString();
+            return t.trim().length() == 0 ? "暂无日志" : t;
+        } catch (Throwable t) {
+            return "日志读取失败: " + t;
+        }
+    }
+
+    public void clearLibraryLog() {
+        try {
+            Class.forName("app.flux.live.lumo.LogBus")
+                    .getMethod("clearAbnormal").invoke(null);
+        } catch (Throwable ignored) {
+        }
     }
 
     public void onPlayIndex(final int index) {
@@ -3474,38 +3921,7 @@ public class MainActivity extends Activity
         sleepDialog.show();
     }
 
-    private void cycleSpeed() {
-        float[] speeds = {1.0f, 1.25f, 1.5f, 2.0f, 0.5f, 0.75f};
-        int idx = 0;
-        for (int i = 0; i < speeds.length; i++) {
-            if (Math.abs(speeds[i] - playSpeed) < 0.01f) idx = i;
-        }
-        playSpeed = speeds[(idx + 1) % speeds.length];
-        if (player != null) {
-            try {
-                player.setSpeed(playSpeed);
-            } catch (Throwable ignored) {
-            }
-        }
-        showToast("倍速：" + playSpeed + "x");
-    }
 
-    private void cycleSleep() {
-        int[] options = {0, 30, 60, 90, 120};
-        int idx = 0;
-        for (int i = 0; i < options.length; i++) {
-            if (options[i] == sleepMinutes) idx = i;
-        }
-        sleepMinutes = options[(idx + 1) % options.length];
-        savePrefs();
-        handler.removeCallbacks(sleepTimer);
-        if (sleepMinutes > 0) {
-            handler.postDelayed(sleepTimer, sleepMinutes * 60L * 1000);
-            showToast("定时关闭：" + sleepMinutes + " 分钟");
-        } else {
-            showToast("定时关闭：关");
-        }
-    }
 
     private void showPlaybackInfo() {
         if (currentIndex < 0 || currentIndex >= channels.size()) return;

@@ -247,16 +247,6 @@ public class HlsRelay {
         return bos.toString("UTF-8");
     }
 
-    private byte[] readAllBytes(InputStream in, int limit) throws IOException {
-        ByteArrayOutputStream bos = new ByteArrayOutputStream();
-        byte[] buf = new byte[65536];
-        int n;
-        while ((n = in.read(buf)) > 0) {
-            bos.write(buf, 0, n);
-            if (bos.size() > limit) break;
-        }
-        return bos.toByteArray();
-    }
 
     private void writeResponse(OutputStream out, int code, String type, byte[] body)
             throws IOException {
