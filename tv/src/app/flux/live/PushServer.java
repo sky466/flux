@@ -425,7 +425,7 @@ public class PushServer {
         + "<div id=shotBox style=\"margin-top:12px\"></div>"
         + "<div class=tip id=health style=\"margin-top:12px\"></div>"
         + "<div class=tip id=storage></div>"
-        + "<div class=tip>Flux 电视版 v1</div></div>"
+        + "<div class=tip>Flux 电视版 v1.1</div></div>"
         + "</div><div id=sec-links style=\"display:none\">"
         + "<div class=card><h2>推送历史</h2>"
         + "<button class=stop onclick=\"clearHistory()\" style=\"margin:0 0 12px\">一键清除</button>"

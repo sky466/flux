@@ -49,11 +49,7 @@ public class RoomResolver {
         if (u.contains(".m3u8") || u.contains(".flv") || u.contains(".mp4")) return null;
         if (u.contains("douyin.com") || u.contains("amemv.com")) return "抖音";
         if (u.contains("huya.com")) return "虎牙";
-        if (u.contains("douyu.com")) return "斗鱼";
         if (u.contains("bilibili.com") || u.contains("b23.tv")) return "哔哩哔哩";
-        if (u.contains("kuaishou.com") || u.contains("gifshow.com")) return "快手";
-        if (u.contains("yy.com")) return "YY直播";
-        if (u.contains("xiaohongshu.com") || u.contains("xhslink.com")) return "小红书";
         return null;
     }
 
@@ -93,15 +89,8 @@ public class RoomResolver {
                 out = resolveDouyin(target, page);
             } else if ("哔哩哔哩".equals(platform)) {
                 out = resolveBilibili(target, page);
-            } else if ("斗鱼".equals(platform)) {
-                out = resolveDouyu(target);
-            } else if ("快手".equals(platform)) {
-                out = resolveKuaishou(target);
-            } else if ("YY直播".equals(platform)) {
-                out = resolveYY(target);
             } else {
-                out = scanResult(page, "https://www.xiaohongshu.com/",
-                        "小红书页面未包含直播数据");
+                out = err("不支持该平台");
             }
             out.platform = platform;
             return out;
@@ -584,112 +573,6 @@ public class RoomResolver {
         StringBuilder sb = new StringBuilder();
         for (byte b : digest) sb.append(String.format("%02x", b & 0xff));
         return sb.toString();
-    }
-
-    private static Result resolveDouyu(String url) throws Exception {
-        String rid = regex("douyu\\.com/(\\d+)", url);
-        if (rid == null) return err("无法从链接提取斗鱼直播间ID");
-        String did = md5(String.valueOf(System.currentTimeMillis() / 1000.0));
-        JSONObject enc = new JSONObject(httpGet(
-                "https://www.douyu.com/wgapi/livenc/liveweb/websec/"
-                        + "getEncryption?did=" + did,
-                "https://www.douyu.com/")).optJSONObject("data");
-        if (enc == null) return err("斗鱼加密参数获取失败（可能被风控）");
-        String key = enc.optString("key");
-        String sign = enc.optString("rand_str");
-        int encTime = enc.optInt("enc_time");
-        for (int i = 0; i < encTime; i++) sign = md5(sign + key);
-        long tt = System.currentTimeMillis() / 1000;
-        String auth = md5(sign + key + rid + tt);
-        String body = "v=22032022&did=" + did + "&tt=" + tt + "&sign=" + auth
-                + "&cdn=&ver=Douyu_new&rate=-1&hevc=1&fa=0&ive=0";
-        String resp = httpPost("https://www.douyu.com/lapi/live/getH5PlayV1/" + rid,
-                body, "https://www.douyu.com/" + rid);
-        JSONObject d = new JSONObject(resp).optJSONObject("data");
-        if (d == null) return err("斗鱼接口返回异常（未开播或被风控）");
-        String best = d.optString("hls_url");
-        if (best.length() == 0) {
-            String flv = d.optString("rtmp_url") + "/" + d.optString("rtmp_live");
-            if (flv.contains(".flv")) best = flv.replace(".flv", ".m3u8");
-        }
-        if (best.length() == 0) {
-            java.util.List<String> streams = scanStreams(resp);
-            if (!streams.isEmpty()) best = streams.get(0);
-        }
-        if (best.length() == 0) return err("斗鱼未解析到直播流");
-        Result r = new Result();
-        r.url = best;
-        r.referer = "https://www.douyu.com/";
-        return r;
-    }
-
-    private static Result resolveKuaishou(String url) throws Exception {
-        String rid = regex("live\\.kuaishou\\.com/u/([A-Za-z0-9_-]+)", url);
-        if (rid == null) rid = regex("[?&]principalId=([A-Za-z0-9_-]+)", url);
-        if (rid == null) return err("无法从链接提取快手直播间ID");
-        String cookie = fetchCookie("https://live.kuaishou.com/");
-        String api = "https://live.kuaishou.com/live_api/liveroom/livedetail"
-                + "?principalId=" + rid;
-        String resp = httpGet(api, "https://live.kuaishou.com/u/" + rid, cookie);
-        JSONObject root = new JSONObject(resp);
-        JSONObject data = root.optJSONObject("data");
-        String best = null;
-        String title = null;
-        if (data != null) {
-            JSONObject author = data.optJSONObject("author");
-            if (author != null) title = author.optString("name");
-            JSONObject liveStream = data.optJSONObject("liveStream");
-            JSONArray playUrls = liveStream == null ? null
-                    : liveStream.optJSONArray("playUrls");
-            if (playUrls != null) {
-                for (int i = 0; i < playUrls.length() && best == null; i++) {
-                    JSONObject play = playUrls.optJSONObject(i);
-                    if (play == null) continue;
-                    best = play.optString("hlsUrl");
-                    if (best.length() == 0) best = play.optString("hls_url");
-                    if (best.length() == 0) best = null;
-                }
-            }
-        }
-        if (best == null) {
-            java.util.List<String> streams = scanStreams(resp);
-            if (!streams.isEmpty()) best = streams.get(0);
-        }
-        if (best == null) return err("快手未解析到直播流（未开播或需要登录）");
-        Result r = new Result();
-        r.url = best;
-        r.title = title;
-        r.referer = "https://live.kuaishou.com/";
-        return r;
-    }
-
-    private static Result resolveYY(String url) throws Exception {
-        String sid = regex("yy\\.com/(\\d+)", url);
-        if (sid == null) sid = regex("[?&]sid=(\\d+)", url);
-        String ssid = regex("[?&]ssid=(\\d+)", url);
-        if (ssid == null) ssid = sid;
-        if (sid == null) return err("无法从链接提取YY直播间ID");
-        JSONObject payload = new JSONObject();
-        payload.put("sid", Long.parseLong(sid));
-        payload.put("ssid", Long.parseLong(ssid));
-        payload.put("uid", 0);
-        payload.put("appid", 0);
-        payload.put("seq", System.currentTimeMillis());
-        payload.put("client_type", 108);
-        payload.put("client_ver", "5.14.13");
-        payload.put("stream_sys", 1);
-        payload.put("channel", Long.parseLong(sid));
-        payload.put("code", 2);
-        payload.put("rate", 0);
-        String resp = httpPostJson(
-                "https://stream-manager.yy.com/v3/channel/streams",
-                payload.toString(), "https://www.yy.com/");
-        java.util.List<String> streams = scanStreams(resp);
-        if (streams.isEmpty()) return err("YY解析失败（直播间未开始或已结束）");
-        Result r = new Result();
-        r.url = streams.get(0);
-        r.referer = "https://www.yy.com/";
-        return r;
     }
 
     private static String httpPost(String url, String body, String referer)

@@ -1286,7 +1286,7 @@ public class MainActivity extends Activity
         settingRows.add("检测链接死活");
         settingRows.add("删除失效链接");
         settingRows.add("推送二维码");
-        settingRows.add("版本：v1");
+        settingRows.add("版本：v1.1");
         settingsAdapter.notifyDataSetChanged();
     }
 
