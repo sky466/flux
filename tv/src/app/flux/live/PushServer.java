@@ -33,6 +33,7 @@ public class PushServer {
         void onApk(byte[] data);
         void onBatchDelete(String indicesCsv);
         void onBatchMove(String indicesCsv, String group);
+        void onEdit(int index, String name, String url, String group);
         void onMove(int index, int toIndex);
         void onUploadVideo(java.io.File file, String name);
         void onPlayUploaded();
@@ -249,6 +250,9 @@ public class PushServer {
                 callback.onBatchDelete(trim(form.get("indices")));
                 writeResponse(out, "application/json; charset=utf-8",
                         "{\"ok\":true,\"msg\":\"已批量删除\"}");
+            } else if (path.equals("/edit")) {
+                callback.onEdit(parseIndex(form.get("index")), trim(form.get("name")),
+                        trim(form.get("url")), trim(form.get("group")));
             } else if (path.equals("/batchmove")) {
                 callback.onBatchMove(trim(form.get("indices")), trim(form.get("group")));
                 writeResponse(out, "application/json; charset=utf-8",
@@ -369,7 +373,7 @@ public class PushServer {
         + ".tabs{display:flex;gap:6px;background:#1c1c21;border-radius:12px;padding:5px;margin-bottom:16px}"
         + ".tabs button{flex:1;margin:0;padding:11px;border-radius:9px;background:transparent;color:#aeaeb6;font-size:16px}"
         + ".tabs button.on{background:#2f6fed;color:#fff}"
-        + ".card{background:#1c1c21;border-radius:16px;padding:16px;margin-bottom:14px}"
+        + ".item{background:#222}.card{background:#1c1c21;border-radius:16px;padding:16px;margin-bottom:14px}"
         + ".card h2{font-size:16px;margin:0 0 4px}.card p{color:#8e8e96;font-size:13px;margin:0 0 12px;line-height:1.5}"
         + "textarea,input{width:100%;background:#26262d;color:#fff;border:1px solid #34343d;border-radius:12px;padding:13px;font-size:16px;outline:none}"
         + "textarea{height:96px;resize:none}input[type=file]{padding:11px;font-size:14px;color:#aeaeb6}"
@@ -378,8 +382,8 @@ public class PushServer {
         + ".tip{color:#8e8e96;font-size:13px;line-height:1.6}"
         + "#msg{position:fixed;top:14px;left:16px;right:16px;z-index:99;background:#173d22;color:#9fe8ae;padding:13px 16px;border-radius:12px;text-align:center;display:none;font-size:15px}"
         + "#parseResult{margin-top:12px}#uploadProgress{margin-top:10px;color:#9fe8ae;min-height:20px;font-size:14px}"
-        + "</style></head><body>"
-        + "<h1>Flux 推送</h1>"
+        + "body.light{background:#f2f4f7!important;color:#1a1a1a!important}body.light .card{background:#fff!important;color:#1a1a1a}body.light input,body.light textarea,body.light select{background:#fff!important;color:#1a1a1a!important;border-color:#ccc}body.light button{background:#e3e8ef!important;color:#1a1a1a!important}body.light .tab{background:#e3e8ef!important;color:#1a1a1a!important}body.light .tab.on{background:#1565c0!important;color:#fff!important}body.light h1,body.light h2,body.light p,body.light .tip{color:#1a1a1a!important}body.light #themeBtn{background:none!important}body.light .tabs{background:#dde3ea!important}body.light .item,body.light .row,body.light .hist{background:#f0f3f7!important;color:#1a1a1a!important}body.light div{border-color:#ddd!important}body.light label{color:#1a1a1a!important}body.light .sub{color:#555!important}body.light button{background:#1565c0!important;color:#fff!important}body.light button.stop{background:#e3e8ef!important;color:#1a1a1a!important}body.light .tabs button{background:transparent!important;color:#555!important}body.light .tabs button.on{background:#1565c0!important;color:#fff!important}body.light #themeBtn{background:none!important;color:#1a1a1a!important}h1{display:flex;justify-content:space-between;align-items:center}</style></head><body>"
+        + "<h1><span style=\"white-space:nowrap\">Flux 推送</span><button id=themeBtn onclick=\"toggleTheme()\" style=\"background:none;border:none;font-size:22px;width:auto;margin:0;padding:4px;flex:none\">☀️</button></h1>"
         + "<div class=sub id=\"status\">正在连接电视…</div>"
         + "<div class=tabs>"
         + "<button id=tab-push class=on onclick=\"showTab('push')\">推送</button>"
@@ -387,7 +391,7 @@ public class PushServer {
         + "<button id=tab-manage class=stop onclick=\"showTab('manage')\">管理</button>"
         + "<button id=tab-tools class=stop onclick=\"showTab('tools')\">工具</button></div>"
         + "<div id=sec-push>"
-        + "<div class=card><h2>解析直播</h2><p>抖音 · 虎牙 · 斗鱼 · B站 · 快手 · YY · 小红书</p>"
+        + "<div class=card><h2>解析直播</h2><p>抖音 · 虎牙 · B站</p>"
         + "<textarea id=parseText placeholder=\"分享口令或直播间链接\"></textarea>"
         + "<button onclick=\"pasteParse()\">粘贴并解析</button>"
         + "<div id=parseResult></div></div>"
@@ -437,7 +441,8 @@ public class PushServer {
         + "</div>"
         + "<div id=\"msg\"></div>"
         + "<p class=tip style=\"text-align:center\">手机和电视要在同一个 WiFi 下</p>"
-        + "<script>"
+        + "<script>function toggleTheme(){var l=document.body.classList.toggle('light');localStorage.setItem('fluxTheme',l?'light':'dark');document.getElementById('themeBtn').textContent=l?'🌙':'☀️'}"
+        + "if(localStorage.getItem('fluxTheme')==='light'){document.body.classList.add('light');document.getElementById('themeBtn').textContent='🌙'}"
         + "function post(path,data,cb){var x=new XMLHttpRequest();x.open('POST',path,true);"
         + "x.setRequestHeader('Content-Type','application/x-www-form-urlencoded');"
         + "x.onreadystatechange=function(){if(x.readyState==4){try{cb(JSON.parse(x.responseText))}"
@@ -493,7 +498,7 @@ public class PushServer {
 +"h.unshift({url:url,name:name,time:Date.now()});h=h.slice(0,20);"
 +"localStorage.setItem('pushHistory',JSON.stringify(h));renderHistory();}catch(e){}}"
 +"function clearHistory(){localStorage.removeItem('pushHistory');renderHistory();msg('推送历史已清除');}function renderHistory(){var h=[];try{h=JSON.parse(localStorage.getItem('pushHistory')||'[]');}catch(e){}"
-+"var html='';for(var i=0;i<h.length;i++){html+='<div style=\"background:#222;border-radius:10px;padding:10px;margin-bottom:8px\">'"
++"var html='';for(var i=0;i<h.length;i++){html+='<div class=item style=\"border-radius:10px;padding:10px;margin-bottom:8px\">'"
 +"+'<div>'+esc(h[i].name||h[i].url)+'</div><div class=tip style=\"word-break:break-all\">'+esc(h[i].url)+'</div>'"
 +"+'<div style=\"display:flex;gap:8px\"><button style=\"margin-top:8px\" onclick=\"repush('+i+')\">重推</button>'"
 +"+'<button class=stop style=\"margin-top:8px\" onclick=\"delHistory('+i+')\">删除</button></div></div>';}"
@@ -529,17 +534,17 @@ public class PushServer {
         + "for(var i=0;i<allLinks.length;i++){var a=allLinks[i];"
         + "if(groupFilter!='__all'&&(a.group||'全部')!=groupFilter)continue;if(q&&(a.name+' '+a.group).toLowerCase().indexOf(q)<0)continue;"
         + "shown++;if(shown>300){h+='<div class=tip>只显示前300条，用搜索缩小范围</div>';break;}"
-        + "h+='<div style=\"background:#222;border-radius:10px;padding:12px;margin-bottom:10px\">'"
-        + "+'<label style=\"margin:0;color:#eee;font-size:17px\">"
+        + "h+='<div class=item style=\"border-radius:10px;padding:12px;margin-bottom:10px\" oncontextmenu=\"editIdx('+i+');return false\" ontouchstart=\"lpStart('+i+')\" ontouchend=\"lpEnd()\">'"
+        + "+'<label style=\"margin:0;font-size:17px\">"
         + "<input type=checkbox class=sel value='+i+' style=\"width:auto\"> '+(i+1)+'. '+esc(a.name)"
         + "+(a.group?' ['+esc(a.group)+']':'')+(a.dead?' (失效)':'')"
         + "+(healthMs[i]!==undefined?' '+healthMs[i]+'ms':'')+'</label>'"
         + "+'<div class=tip style=\"word-break:break-all\">'+esc(a.url)+'</div>'"
         + "+'<div style=\"display:flex;gap:8px\">'"
         + "+'<button style=\"margin-top:10px\" onclick=\"playIdx('+i+')\">播放</button>'"
-        + "+'<button class=stop style=\"margin-top:10px\" onclick=\"renameIdx('+i+')\">改名</button>'"
-        + "+'<button class=stop style=\"margin-top:10px\" onclick=\"moveIdx('+i+',-1)\">上移</button>'"
-        + "+'<button class=stop style=\"margin-top:10px\" onclick=\"moveIdx('+i+',1)\">下移</button>'"
+        + "+'<button class=stop style=\"margin-top:10px\" onclick=\"copyIdx('+i+')\">复制</button>'"
+
+
         + "+'<button class=stop style=\"margin-top:10px\" onclick=\"delIdx('+i+')\">删除</button>'"
         + "+'</div></div>';}"
         + "if(!shown)h='<div class=tip>没有链接</div>';"
@@ -559,6 +564,9 @@ public class PushServer {
         + "t+='#EXTINF:-1 group-title=\"'+(a.group||'全部')+'\",'+a.name+'\\n'+a.url+'\\n';}"
         + "var b=new Blob([t],{type:'text/plain'});var a2=document.createElement('a');"
         + "a2.href=URL.createObjectURL(b);a2.download='selected.m3u';a2.click();}"
+        + "function copyIdx(i){var t=allLinks[i].url;if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t);document.getElementById('msg').textContent='已复制';}else{prompt('复制链接',t);}}"
+        + "function editIdx(i){var a=allLinks[i];var n=prompt('名字',a.name);if(n===null)return;var u=prompt('链接',a.url);if(u===null)return;var g=prompt('分组（留空=全部）',a.group||'');if(g===null)return;post('/edit',{index:i,name:n,url:u,group:g},function(r){loadList();});}"
+        + "var lpTimer=null;function lpStart(i){lpTimer=setTimeout(function(){editIdx(i);},600);}function lpEnd(){clearTimeout(lpTimer);}"
         + "function moveIdx(i,d){var to=i+d;if(to<0||to>=allLinks.length)return;"
         + "post('/move',{index:i,to:to},function(r){loadList();});}"
         + "function uploadVideo(){var files=document.getElementById('videoFile').files;"
@@ -603,7 +611,7 @@ public class PushServer {
 +"window._streams=streams;"
 +"var h='<div>'+esc(r.platform)+' '+esc(r.title)+'（'+streams.length+'条）</div>';"
 +"for(var i=0;i<streams.length;i++){"
-+"h+='<div style=\"background:#222;border-radius:10px;padding:10px;margin-top:8px\">'"
++"h+='<div class=item style=\"border-radius:10px;padding:10px;margin-top:8px\">'"
 +"+'<div>'+esc(streams[i].quality)+'</div>'"
 +"+'<div class=tip style=\"word-break:break-all\">'+esc(streams[i].url)+'</div>'"
 +"+'<div style=\"display:flex;gap:8px\">"

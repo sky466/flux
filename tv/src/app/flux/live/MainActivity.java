@@ -664,7 +664,7 @@ public class MainActivity extends Activity
         settingsBtn.setText("设置");
         settingsBtn.setTextSize(18);
         settingsBtn.setTextColor(Color.WHITE);
-        settingsBtn.setBackgroundColor(0xFF2A2A2A);
+        settingsBtn.setBackgroundColor(lightMode ? 0xFFE3E8EF : 0xFF2A2A2A);
         settingsBtn.setPadding(dp(22), dp(10), dp(22), dp(10));
         settingsBtn.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) { openSettings(); }
@@ -728,6 +728,7 @@ public class MainActivity extends Activity
         gridView.setSelector(focusSelector());
         gridView.setDrawSelectorOnTop(true);
         gridView.setFocusable(true);
+        gridView.setId(0x7f010001);
         gridAdapter = new GridAdapter();
         gridView.setAdapter(gridAdapter);
         gridView.setOnItemClickListener(new AdapterView.OnItemClickListener() {
@@ -879,7 +880,7 @@ public class MainActivity extends Activity
 
 
     private void applyTheme() {
-        int bg = lightMode ? 0xFFF2F4F7 : 0xFF101418;
+        int bg = lightMode ? 0xFFE8ECF1 : 0xFF101418;
         if (homePage != null) {
             homePage.setBackgroundColor(bg);
             recolorText(homePage);
@@ -894,6 +895,26 @@ public class MainActivity extends Activity
     }
 
     private void recolorText(View view) {
+        if (view instanceof EditText) {
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(lightMode ? 0xFFFFFFFF : 0xFF1E242B);
+            bg.setStroke(dp(2), 0xFF4FC3F7);
+            bg.setCornerRadius(dp(8));
+            view.setBackgroundDrawable(bg);
+            ((EditText) view).setTextColor(
+                    lightMode ? 0xFF1A1A1A : Color.WHITE);
+            ((EditText) view).setHintTextColor(0xFF888888);
+        }
+        if (view instanceof Button) {
+            Button b = (Button) view;
+            if (lightMode) {
+                b.setBackgroundColor(0xFFE3E8EF);
+                b.setTextColor(0xFF1A1A1A);
+            } else {
+                b.setBackgroundColor(0xFF2A2A2A);
+                b.setTextColor(Color.WHITE);
+            }
+        }
         if (view instanceof TextView && !(view instanceof Button)) {
             TextView t = (TextView) view;
             int color = t.getCurrentTextColor();
@@ -933,7 +954,7 @@ public class MainActivity extends Activity
             boolean active = groupFilter == null ? tab == null
                     : groupFilter.equals(tab);
             GradientDrawable bg = new GradientDrawable();
-            bg.setColor(active ? 0xFF1565C0 : 0xFF2A2A2A);
+            bg.setColor(active ? 0xFF1565C0 : lightMode ? 0xFFE3E8EF : 0xFF2A2A2A);
             bg.setCornerRadius(dp(6));
             GradientDrawable focusBg = new GradientDrawable();
             focusBg.setColor(active ? 0xFF1976D2 : 0xFF37474F);
@@ -944,13 +965,13 @@ public class MainActivity extends Activity
             states.addState(new int[]{android.R.attr.state_pressed}, focusBg);
             states.addState(new int[]{}, bg);
             b.setBackgroundDrawable(states);
-            b.setTextColor(Color.WHITE);
+            b.setTextColor(lightMode && !active ? 0xFF1A1A1A : Color.WHITE);
             final boolean isActive = active;
             b.setOnFocusChangeListener(new View.OnFocusChangeListener() {
                 public void onFocusChange(View v, boolean hasFocus) {
                     GradientDrawable d = new GradientDrawable();
                     d.setColor(hasFocus ? 0xFF1976D2
-                            : isActive ? 0xFF1565C0 : 0xFF2A2A2A);
+                            : isActive ? 0xFF1565C0 : lightMode ? 0xFFE3E8EF : 0xFF2A2A2A);
                     if (hasFocus) d.setStroke(dp(4), Color.WHITE);
                     d.setCornerRadius(dp(6));
                     v.setBackgroundDrawable(d);
@@ -987,11 +1008,11 @@ public class MainActivity extends Activity
         add.setTextSize(17);
         add.setFocusable(true);
         add.setTextColor(Color.WHITE);
-        add.setBackgroundColor(0xFF2A2A2A);
+        add.setBackgroundColor(lightMode ? 0xFFE3E8EF : 0xFF2A2A2A);
         add.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             public void onFocusChange(View v, boolean hasFocus) {
                 GradientDrawable d = new GradientDrawable();
-                d.setColor(hasFocus ? 0xFF1976D2 : 0xFF2A2A2A);
+                d.setColor(hasFocus ? 0xFF1976D2 : lightMode ? 0xFFE3E8EF : 0xFF2A2A2A);
                 if (hasFocus) d.setStroke(dp(4), Color.WHITE);
                 d.setCornerRadius(dp(6));
                 v.setBackgroundDrawable(d);
@@ -1165,16 +1186,16 @@ public class MainActivity extends Activity
             boolean active = groupFilter == null ? tab == null
                     : groupFilter.equals(tab);
             GradientDrawable bg = new GradientDrawable();
-            bg.setColor(active ? 0xFF1565C0 : 0xFF2A2A2A);
+            bg.setColor(active ? 0xFF1565C0 : lightMode ? 0xFFE3E8EF : 0xFF2A2A2A);
             bg.setCornerRadius(dp(6));
             b.setBackgroundDrawable(bg);
-            b.setTextColor(Color.WHITE);
+            b.setTextColor(lightMode && !active ? 0xFF1A1A1A : Color.WHITE);
             final boolean isActive = active;
             b.setOnFocusChangeListener(new View.OnFocusChangeListener() {
                 public void onFocusChange(View v, boolean hasFocus) {
                     GradientDrawable d = new GradientDrawable();
                     d.setColor(hasFocus ? 0xFF1976D2
-                            : isActive ? 0xFF1565C0 : 0xFF2A2A2A);
+                            : isActive ? 0xFF1565C0 : lightMode ? 0xFFE3E8EF : 0xFF2A2A2A);
                     if (hasFocus) d.setStroke(dp(4), Color.WHITE);
                     d.setCornerRadius(dp(6));
                     v.setBackgroundDrawable(d);
@@ -1219,7 +1240,9 @@ public class MainActivity extends Activity
         rebuildFilterTabs();
         rebuildPlayerFilterTabs();
         visibleIndices.clear();
-        if ("__history".equals(groupFilter)) {
+        if (searchText.length() > 0) {
+            for (int i = 0; i < channels.size(); i++) visibleIndices.add(i);
+        } else if ("__history".equals(groupFilter)) {
             java.util.List<Integer> history = new java.util.ArrayList<Integer>();
             for (int i = 0; i < channels.size(); i++) {
                 if (channels.get(i).lastPlayed > 0) history.add(i);
@@ -1380,6 +1403,87 @@ public class MainActivity extends Activity
         }
     }
 
+    private final java.util.Map<String, android.graphics.Bitmap> coverCache =
+            new java.util.HashMap<String, android.graphics.Bitmap>();
+
+    private void loadCover(final android.widget.ImageView view,
+            final Channel channel) {
+        if (channel.cover == null || channel.cover.length() == 0) {
+            view.setVisibility(View.GONE);
+            return;
+        }
+        view.setVisibility(View.VISIBLE);
+        final String key = channel.cover;
+        view.setTag(key);
+        android.graphics.Bitmap cached = coverCache.get(key);
+        if (cached != null) {
+            view.setImageBitmap(cached);
+            return;
+        }
+        view.setImageBitmap(null);
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    java.io.File dir = new java.io.File(getFilesDir(), "covers");
+                    dir.mkdirs();
+                    java.io.File file = new java.io.File(dir,
+                            Integer.toHexString(key.hashCode()) + ".jpg");
+                    if (!file.exists()) {
+                        java.net.HttpURLConnection conn =
+                                (java.net.HttpURLConnection)
+                                        new java.net.URL(key.replaceFirst("^https://", "http://")).openConnection();
+                        Fetcher.applyTls(conn);
+                        conn.setConnectTimeout(8000);
+                        conn.setReadTimeout(8000);
+                        java.io.InputStream in = conn.getInputStream();
+                        java.io.FileOutputStream out =
+                                new java.io.FileOutputStream(file);
+                        byte[] buf = new byte[8192];
+                        int n;
+                        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                        out.close();
+                        in.close();
+                        trimCoverCache(dir);
+                    }
+                    final android.graphics.Bitmap bmp =
+                            android.graphics.BitmapFactory.decodeFile(
+                                    file.getAbsolutePath());
+                    if (bmp != null) {
+                        coverCache.put(key, bmp);
+                        handler.post(new Runnable() {
+                            public void run() {
+                                if (key.equals(view.getTag())) {
+                                    view.setImageBitmap(bmp);
+                                }
+                            }
+                        });
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        }).start();
+    }
+
+    private void trimCoverCache(java.io.File dir) {
+        try {
+            java.io.File[] files = dir.listFiles();
+            if (files == null) return;
+            long total = 0;
+            for (java.io.File f : files) total += f.length();
+            java.util.Arrays.sort(files, new java.util.Comparator<java.io.File>() {
+                public int compare(java.io.File a, java.io.File b) {
+                    return a.lastModified() < b.lastModified() ? -1 : 1;
+                }
+            });
+            for (java.io.File f : files) {
+                if (total <= 50L * 1024 * 1024) break;
+                total -= f.length();
+                f.delete();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     private class GridAdapter extends BaseAdapter {
         public int getCount() { return visibleIndices.size(); }
         public Object getItem(int position) {
@@ -1390,14 +1494,21 @@ public class MainActivity extends Activity
             LinearLayout card;
             TextView name;
             TextView host;
+            android.widget.ImageView coverView;
             if (convertView instanceof LinearLayout) {
                 card = (LinearLayout) convertView;
-                name = (TextView) card.getChildAt(0);
-                host = (TextView) card.getChildAt(1);
+                coverView = (android.widget.ImageView) card.getChildAt(0);
+                name = (TextView) card.getChildAt(1);
+                host = (TextView) card.getChildAt(2);
             } else {
                 card = new LinearLayout(MainActivity.this);
                 card.setOrientation(LinearLayout.VERTICAL);
                 card.setPadding(dp(16), dp(14), dp(16), dp(14));
+                coverView = new android.widget.ImageView(MainActivity.this);
+                coverView.setScaleType(
+                        android.widget.ImageView.ScaleType.CENTER_CROP);
+                coverView.setLayoutParams(new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, dp(90)));
                 name = new TextView(MainActivity.this);
                 name.setTextSize(19);
                 name.setMaxLines(2);
@@ -1407,6 +1518,7 @@ public class MainActivity extends Activity
                 host.setSingleLine(true);
                 host.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 host.setPadding(0, dp(6), 0, 0);
+                card.addView(coverView);
                 card.addView(name);
                 card.addView(host);
             }
@@ -1424,6 +1536,7 @@ public class MainActivity extends Activity
             if (c.group != null && c.group.length() > 0) sub = c.group + " · " + sub;
             host.setText(sub);
             host.setTextColor(0xFF888888);
+            coverView.setVisibility(View.GONE);
             return card;
         }
     }
@@ -1663,6 +1776,12 @@ public class MainActivity extends Activity
                                     || channel.name.contains("douyin")
                                     || channel.name.contains("直播间"))) {
                                 channel.name = result.title;
+                                savePrefs();
+                                notifyChannelsChanged();
+                            }
+                            if (result.cover != null
+                                    && result.cover.length() > 0) {
+                                channel.cover = result.cover;
                                 savePrefs();
                                 notifyChannelsChanged();
                             }
@@ -2664,6 +2783,21 @@ public class MainActivity extends Activity
         });
     }
 
+    public void onEdit(final int index, final String name, final String url,
+            final String group) {
+        handler.post(new Runnable() {
+            public void run() {
+                if (index < 0 || index >= channels.size()) return;
+                Channel c = channels.get(index);
+                if (name.length() > 0) c.name = name;
+                if (url.length() > 0) c.url = url;
+                c.group = group;
+                savePrefs();
+                notifyChannelsChanged();
+            }
+        });
+    }
+
     public void onBatchMove(final String indicesCsv, final String group) {
         handler.post(new Runnable() {
             public void run() {
@@ -2954,6 +3088,7 @@ public class MainActivity extends Activity
     // ------------------------------------------------------------------ keys
 
     private long okDownAt;
+    private long backAt;
     private boolean okLongFired;
     private final Runnable okLongPress = new Runnable() {
         public void run() {
@@ -2993,6 +3128,14 @@ public class MainActivity extends Activity
             return super.dispatchKeyEvent(event);
         }
         int code = event.getKeyCode();
+        if (code == KeyEvent.KEYCODE_DPAD_DOWN
+                && event.getAction() == KeyEvent.ACTION_DOWN
+                && page == PAGE_HOME && getCurrentFocus() != null
+                && getCurrentFocus() != gridView
+                && !(getCurrentFocus() instanceof EditText)) {
+            gridView.requestFocus();
+            return true;
+        }
         if (code == KeyEvent.KEYCODE_MENU) {
             openSettings();
             return true;
@@ -3003,16 +3146,22 @@ public class MainActivity extends Activity
                 return true;
             }
             if (page == PAGE_PLAYER) {
-                if (bottomBox.getVisibility() == View.VISIBLE
-                        && !listVisible()) {
+                if (!listVisible()
+                        && System.currentTimeMillis() - backAt > 3000) {
+                    backAt = System.currentTimeMillis();
                     handler.removeCallbacks(hideOverlay);
                     hideOverlay.run();
+                    if (toast != null) toast.cancel();
+                    toast = Toast.makeText(this, "再按一次返回桌面",
+                            Toast.LENGTH_SHORT);
+                    toast.show();
                     return true;
                 }
                 if (listVisible()) {
                     hideList();
                     showOverlayTemporarily();
                 } else {
+                    backAt = 0;
                     goHome();
                 }
                 return true;

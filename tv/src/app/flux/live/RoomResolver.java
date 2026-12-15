@@ -24,6 +24,7 @@ public class RoomResolver {
         public String platform;
         public java.util.List<String[]> streams; // {quality,url}
         public String referer;
+        public String cover;
         public long ayyuid;
         public long topSid;
         public long subSid;
@@ -512,6 +513,9 @@ public class RoomResolver {
         Result r = new Result();
         r.url = best;
         r.title = info.optString("title");
+        r.cover = info.optString("cover");
+        if (r.cover.length() == 0) r.cover = info.optString("user_cover");
+        if (r.cover.length() == 0) r.cover = info.optString("keyframe");
         r.referer = "https://live.bilibili.com/";
         return r;
     }

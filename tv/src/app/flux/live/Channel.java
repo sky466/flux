@@ -10,6 +10,7 @@ public class Channel {
     public boolean dead;
     public long lastPlayed;
     public long position;
+    public String cover;
 
     public Channel(String name, String url) {
         this.name = name == null ? "" : name.trim();
@@ -17,6 +18,7 @@ public class Channel {
         this.group = "";
         this.referer = "";
         this.userAgent = "";
+        this.cover = "";
     }
 
     public String serialize() {
@@ -24,7 +26,7 @@ public class Channel {
                 + esc(referer) + "\t" + esc(userAgent)
                 + "\t" + (favorite ? "1" : "0")
                 + "\t" + (dead ? "1" : "0")
-                + "\t" + lastPlayed + "\t" + position;
+                + "\t" + lastPlayed + "\t" + position + "\t" + esc(cover);
     }
 
     public static Channel deserialize(String line) {
@@ -42,6 +44,7 @@ public class Channel {
         if (p.length > 8) {
             try { c.position = Long.parseLong(p[8]); } catch (Exception ignored) {}
         }
+        if (p.length > 9) c.cover = unesc(p[9]);
         if (c.url.length() == 0) return null;
         if (c.name.length() == 0) c.name = c.url;
         return c;
