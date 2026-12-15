@@ -39,7 +39,7 @@ SDK=/path/to/iPhoneOS16.5.sdk LDID=/path/to/ldid ./build.sh
 
 `tv/` 目录是电视版源码，包名同为 `app.flux.live`，最低 Android 4.0
 （API 14），为乐视 X50 Air（Android 4.3）等老电视打造。APK 见
-[Releases 的 tv-v1](https://github.com/sky466/flux/releases/tag/tv-v1)。
+[Releases 的 tv-v1.1](https://github.com/sky466/flux/releases/tag/tv-v1.1)。
 
 - **播放内核**：ijkplayer（FFmpeg），硬解 / 软解自动回退，本地 HLS 中继
   解决抖音 CDN 等老设备直连超时；Conscrypt 现代 TLS 兼容 Cloudflare
@@ -55,5 +55,10 @@ SDK=/path/to/iPhoneOS16.5.sdk LDID=/path/to/ldid ./build.sh
   备份导出 / 导入（与 iOS 版同格式，带 group-title）
 - **点播**：断点续播、画面比例、码率显示、定时关闭、开机自动播放
 - **DLNA 投屏接收**、遥控器 + 触摸双操作、浅色模式
+- **AirPlay 屏幕镜像接收**（v1.1 新增）：iPhone / Mac 镜像到老电视，
+  默认 720p30，锁屏保声音与最后一帧，镜像时自动暂停电视播放；
+  日志在手机推送页工具页。接收端源自开源项目
+  [coderhwz/airplay-fit](https://github.com/coderhwz/airplay-fit)（GPL-3.0，
+  见 `tv/LICENSE-airplay-gpl3.txt`），降级适配 Android 4.3
 
 构建：`tv/build.sh`（需要 JDK + Android SDK build-tools）。

@@ -43,6 +43,8 @@ public class PushServer {
         void startHealthCheck();
         String healthJson();
         String storageJson();
+        String airplayLogText();
+        void clearAirplayLog();
     }
 
     public static final int PORT = 8421;
@@ -191,6 +193,8 @@ public class PushServer {
                 out.write(head.getBytes("UTF-8"));
                 out.write(png);
             }
+        } else if (method.equals("GET") && path.equals("/airplaylog")) {
+            writeResponse(out, "text/plain; charset=utf-8", callback.airplayLogText());
         } else if (method.equals("GET") && path.equals("/storage")) {
             writeResponse(out, "application/json; charset=utf-8", callback.storageJson());
         } else if (method.equals("GET") && path.equals("/health")) {
@@ -217,6 +221,9 @@ public class PushServer {
                 }
                 writeResponse(out, "application/json; charset=utf-8",
                         "{\"ok\":true,\"msg\":\"已发送到电视\"}");
+            } else if (path.equals("/clearairplaylog")) {
+                callback.clearAirplayLog();
+                writeResponse(out, "application/json; charset=utf-8", "{\"ok\":true}");
             } else if (path.equals("/import")) {
                 callback.onImportText(trim(form.get("text")));
                 writeResponse(out, "application/json; charset=utf-8",
@@ -426,7 +433,12 @@ public class PushServer {
         + "<div id=shotBox style=\"margin-top:12px\"></div>"
         + "<div class=tip id=health style=\"margin-top:12px\"></div>"
         + "<div class=tip id=storage></div>"
-        + "<div class=tip>Flux 电视版 v1</div></div>"
+        + "<div class=tip>Flux 电视版 v1.1</div></div>"
+        + "<div class=card><h2>AirPlay 日志</h2>"
+        + "<div class=row><button class=stop onclick=\"loadAirplayLog()\">查看日志</button>"
+        + "<button class=stop onclick=\"copyAirplayLog()\">一键复制</button></div>"
+        + "<button class=stop onclick=\"clearAirplayLog()\" style=\"margin-top:8px\">清除日志</button>"
+        + "<textarea id=airplayLog readonly style=\"width:100%;height:300px;margin-top:12px;box-sizing:border-box\"></textarea></div>"
         + "</div><div id=sec-links style=\"display:none\">"
         + "<div class=card><h2>推送历史</h2>"
         + "<button class=stop onclick=\"clearHistory()\" style=\"margin:0 0 12px\">一键清除</button>"
@@ -667,6 +679,18 @@ public class PushServer {
 +"clearTimeout(window._msgT);window._msgT=setTimeout(function(){"
 +"m.style.display='none';m.textContent='';},3000);}})"
 +".observe(m,{childList:true,characterData:true,subtree:true});})();loadStorage();setInterval(refresh,5000);"
++"function loadAirplayLog(){var x=new XMLHttpRequest();x.open('GET','/airplaylog',true);"
++"x.onload=function(){document.getElementById('airplayLog').value=x.responseText;};"
++"x.send();}"
++"function copyAirplayLog(){var t=document.getElementById('airplayLog');"
++"if(!t.value){loadAirplayLog();}"
++"t.focus();t.select();t.setSelectionRange(0,t.value.length);"
++"var done=false;try{done=document.execCommand('copy');}catch(e){}"
++"document.getElementById('msg').textContent=done?'日志已复制':'已全选，长按文本复制';}"
++"function clearAirplayLog(){if(!confirm('确定清除 AirPlay 日志？'))return;"
++"var x=new XMLHttpRequest();x.open('POST','/clearairplaylog',true);"
++"x.onload=function(){loadAirplayLog();"
++"document.getElementById('msg').textContent='日志已清除';};x.send();}"
 +"function loadStorage(){var x=new XMLHttpRequest();x.open('GET','/storage',true);"
 +"x.onreadystatechange=function(){if(x.readyState==4&&x.status==200){try{"
 +"var s=JSON.parse(x.responseText);"

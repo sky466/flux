@@ -54,3 +54,12 @@
 环境：JDK 17 + Android SDK platform 28 / build-tools 34，ijkplayer 0.8.8（armeabi-v7a）。
 `./build.sh` 手工流水线：javac → d8 → aapt → zipalign → apksigner（v1+v2 签名，老系统认 v1）。
 签名 keystore 在项目根目录 `tvlive.keystore`，升级版本必须用同一把钥匙，否则要卸载重装。
+
+## AirPlay 合并（2026-12-15）
+Flux AirPlay v1.6 接收端合并进 Flux TV：src/io/github/airplayreceiver/（协议+接收端，源自 coderhwz/airplay-fit，GPL-3.0，见 LICENSE-airplay-gpl3.txt），
+FairPlay 表 resources/fairplay，依赖 libs/airplay/。Flux 启动即拉起 ReceiverService，开机自启默认开；镜像开始自动暂停 Flux 播放。
+安装/日志页仍在 8425。显示版本仍 v1，versionCode 113。合并前备份 backup-pre-airplay/。
+注意：与独立版 Flux AirPlay 不能同时运行（同名同 7000 端口），测试前先卸载独立版。
+
+v1.1（2026-12-15）：版本号恢复正常更新（用户指令，取代固定 v1）；删除 AirPlay 独立后端 8425，
+AirPlay 日志移到 Flux 推送页工具页（查看/一键复制/清除，/airplaylog）。

@@ -242,6 +242,15 @@ public class MainActivity extends Activity
         } catch (Throwable ignored) {
         }
         try {
+            io.github.airplayreceiver.android.ReceiverService.mirroringStartedHook = new Runnable() {
+                public void run() {
+                    if (hasPlayer()) playerPause();
+                }
+            };
+            io.github.airplayreceiver.android.ReceiverService.start(this);
+        } catch (Throwable ignored) {
+        }
+        try {
             int vol = getSharedPreferences(PREFS, MODE_PRIVATE).getInt("volume", -1);
             if (vol >= 0) {
                 AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
@@ -3027,6 +3036,37 @@ public class MainActivity extends Activity
         } catch (Exception e) {
             return "{\"free\":0,\"total\":0}";
         }
+    }
+
+    public String airplayLogText() {
+        try {
+            java.io.File file = new java.io.File(getFilesDir(), "airplay.log");
+            if (!file.exists()) return "暂无日志";
+            long length = file.length();
+            int wanted = (int) Math.min(length, 64 * 1024);
+            byte[] all = new byte[wanted];
+            java.io.RandomAccessFile in = new java.io.RandomAccessFile(file, "r");
+            in.seek(length - wanted);
+            int read = 0;
+            while (read < wanted) {
+                int n = in.read(all, read, wanted - read);
+                if (n < 0) break;
+                read += n;
+            }
+            in.close();
+            String text = new String(all, 0, read, "UTF-8");
+            if (length > wanted) {
+                int newline = text.indexOf('\n');
+                if (newline >= 0) text = text.substring(newline + 1);
+            }
+            return text.length() > 16000 ? text.substring(text.length() - 16000) : text;
+        } catch (Exception e) {
+            return "日志读取失败: " + e;
+        }
+    }
+
+    public void clearAirplayLog() {
+        io.github.airplayreceiver.android.ReceiverService.clearLog(this);
     }
 
     public void onPlayIndex(final int index) {
