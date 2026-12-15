@@ -121,7 +121,8 @@ public class RoomResolver {
         lastExpandError = "";
         String current = url;
         for (int hop = 0; hop < 6; hop++) {
-            if (current.contains("douyin.com") || current.contains("amemv.com")) {
+            if ((current.contains("douyin.com")
+                    || current.contains("amemv.com"))) {
                 current = current.replaceFirst("^https://", "http://");
             }
             try {

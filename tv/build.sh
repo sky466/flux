@@ -1,5 +1,4 @@
 #!/bin/bash
-# Build Flux TV APK (minSdk 14, armeabi-v7a + arm64-v8a).
 # Manual pipeline: javac -> d8 -> aapt -> zipalign -> apksigner. No Gradle.
 set -e
 cd "$(dirname "$0")"
@@ -13,7 +12,7 @@ IJK_JAR="libs/ijk-java/classes.jar"
 CONSCRYPT_JAR="libs/conscrypt/classes.jar"
 
 rm -rf build
-mkdir -p build/classes build/dex build/apk/lib/armeabi-v7a build/apk/lib/arm64-v8a
+mkdir -p build/classes build/dex build/apk/lib/armeabi-v7a
 
 echo "== javac"
 find src -name '*.java' > build/sources.txt
@@ -38,8 +37,6 @@ echo "== add dex + native libs"
 cp build/dex/classes.dex build/apk/
 cp libs/ijk-armv7a/jni/armeabi-v7a/*.so build/apk/lib/armeabi-v7a/
 cp libs/conscrypt/jni/armeabi-v7a/*.so build/apk/lib/armeabi-v7a/
-cp libs/ijk-arm64/jni/arm64-v8a/*.so build/apk/lib/arm64-v8a/
-cp libs/conscrypt/jni/arm64-v8a/*.so build/apk/lib/arm64-v8a/
 (cd build/apk && zip -q -r ../unsigned.apk classes.dex lib)
 
 echo "== zipalign"
@@ -57,10 +54,10 @@ echo "== sign (v1 for old Android + v2)"
 "$BUILD_TOOLS/apksigner" sign \
     --ks tvlive.keystore --ks-pass pass:tvlive123 --key-pass pass:tvlive123 \
     --v1-signing-enabled true --v2-signing-enabled true \
-    --out Flux-v1.1.apk build/aligned.apk
+    --out Flux-v1.apk build/aligned.apk
 
 echo "== verify"
-"$BUILD_TOOLS/apksigner" verify --verbose Flux-v1.1.apk | head -8
-"$BUILD_TOOLS/aapt" dump badging Flux-v1.1.apk | grep -E "package:|sdkVersion|targetSdkVersion|native-code|launchable-activity|application-label:"
-ls -la Flux-v1.1.apk
+"$BUILD_TOOLS/apksigner" verify --verbose Flux-v1.apk | head -8
+"$BUILD_TOOLS/aapt" dump badging Flux-v1.apk | grep -E "package:|sdkVersion|targetSdkVersion|native-code|launchable-activity|application-label:"
+ls -la Flux-v1.apk
 echo "BUILD OK"
