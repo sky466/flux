@@ -37,7 +37,26 @@ public class Fetcher {
                                         .getDefaultAlgorithm(), provider);
                 tmf.init((java.security.KeyStore) null);
                 SSLContext ctx = SSLContext.getInstance("TLS", provider);
-                ctx.init(null, tmf.getTrustManagers(), new SecureRandom());
+                // Old Android trust store + Conscrypt hostname checks fail
+                // on modern certs (douyin/bilibili); stream URLs only.
+                javax.net.ssl.TrustManager[] trustAll =
+                        new javax.net.ssl.TrustManager[]{
+                        new javax.net.ssl.X509TrustManager() {
+                            public void checkClientTrusted(
+                                    java.security.cert.X509Certificate[] c,
+                                    String a) {
+                            }
+                            public void checkServerTrusted(
+                                    java.security.cert.X509Certificate[] c,
+                                    String a) {
+                            }
+                            public java.security.cert.X509Certificate[]
+                                    getAcceptedIssuers() {
+                                return new java.security.cert
+                                        .X509Certificate[0];
+                            }
+                        }};
+                ctx.init(null, trustAll, new SecureRandom());
                 androidFactory = ctx.getSocketFactory();
             } catch (Throwable ignored) {
             }
@@ -106,6 +125,16 @@ public class Fetcher {
                                 m.invoke(s, host);
                             } catch (Exception ignored) {
                             }
+                        }
+                        // Disable Conscrypt internal hostname verification:
+                        // socket is created without hostname by
+                        // HttpsURLConnection, so it always fails.
+                        try {
+                            javax.net.ssl.SSLParameters params =
+                                    ((SSLSocket) s).getSSLParameters();
+                            params.setEndpointIdentificationAlgorithm(null);
+                            ((SSLSocket) s).setSSLParameters(params);
+                        } catch (Throwable ignored) {
                         }
                     }
                     return s;

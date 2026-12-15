@@ -91,7 +91,7 @@ public class RoomResolver {
             } else if ("抖音".equals(platform)) {
                 out = resolveDouyin(target, page);
             } else if ("哔哩哔哩".equals(platform)) {
-                out = resolveBilibili(target);
+                out = resolveBilibili(target, page);
             } else if ("斗鱼".equals(platform)) {
                 out = resolveDouyu(target);
             } else if ("快手".equals(platform)) {
@@ -135,6 +135,13 @@ public class RoomResolver {
                 current = current.replaceFirst("^https://", "http://");
             }
             try {
+                if (current.startsWith("https://")) {
+                    String loc = rawHttpsLocation(current);
+                    if (loc != null) {
+                        current = new URL(new URL(current), loc).toString();
+                        continue;
+                    }
+                }
                 HttpURLConnection conn = open(current, null, null);
                 conn.setInstanceFollowRedirects(false);
                 int code = conn.getResponseCode();
@@ -153,7 +160,7 @@ public class RoomResolver {
                     byte[] chunk = new byte[16384];
                     int n;
                     while ((n = in.read(chunk)) > 0
-                            && buf.size() < 4 * 1024 * 1024) {
+                            && buf.size() < 512 * 1024) {
                         buf.write(chunk, 0, n);
                     }
                     in.close();
@@ -169,6 +176,140 @@ public class RoomResolver {
             }
         }
         return new String[]{current, ""};
+    }
+
+    /** Manual TLS request with hostname set before connect, so
+     *  Conscrypt SNI/hostname verification passes on old Android. */
+    private static String rawHttpsLocation(String url) {
+        try {
+            URL u = new URL(url);
+            String host = u.getHost();
+            int port = u.getPort() > 0 ? u.getPort() : 443;
+            javax.net.ssl.SSLSocketFactory factory = Fetcher.tlsFactory();
+            java.net.Socket socket = factory.createSocket();
+            try {
+                socket.getClass().getMethod("setHostname", String.class)
+                        .invoke(socket, host);
+            } catch (Throwable ignored) {
+            }
+            try {
+                javax.net.ssl.SSLParameters params =
+                        ((javax.net.ssl.SSLSocket) socket).getSSLParameters();
+                params.setEndpointIdentificationAlgorithm(null);
+                ((javax.net.ssl.SSLSocket) socket).setSSLParameters(params);
+            } catch (Throwable ignored) {
+            }
+            socket.connect(new java.net.InetSocketAddress(host, port), 10000);
+            socket.setSoTimeout(15000);
+            String path = u.getPath().length() == 0 ? "/" : u.getPath();
+            if (u.getQuery() != null) path += "?" + u.getQuery();
+            String req = "GET " + path + " HTTP/1.1\r\nHost: " + host
+                    + "\r\nUser-Agent: " + UA
+                    + "\r\nAccept-Encoding: identity"
+                    + "\r\nConnection: close\r\n\r\n";
+            socket.getOutputStream().write(req.getBytes("UTF-8"));
+            socket.getOutputStream().flush();
+            InputStream in = socket.getInputStream();
+            ByteArrayOutputStream buf = new ByteArrayOutputStream();
+            byte[] chunk = new byte[4096];
+            int n;
+            while ((n = in.read(chunk)) > 0 && buf.size() < 65536) {
+                buf.write(chunk, 0, n);
+                if (buf.toString("UTF-8").contains("\r\n\r\n")) break;
+            }
+            socket.close();
+            String head = buf.toString("UTF-8");
+            for (String line : head.split("\r\n")) {
+                if (line.toLowerCase().startsWith("location:")) {
+                    return line.substring(9).trim();
+                }
+            }
+            lastExpandError = head.length() > 80
+                    ? head.substring(0, 80) : head;
+            return null;
+        } catch (Exception e) {
+            lastExpandError = e.getClass().getSimpleName()
+                    + ": " + e.getMessage();
+            return null;
+        }
+    }
+
+    private static String rawHttpsGet(String url, String referer) {
+        try {
+            URL u = new URL(url);
+            String host = u.getHost();
+            java.net.Socket socket = Fetcher.tlsFactory().createSocket();
+            try {
+                socket.getClass().getMethod("setHostname", String.class)
+                        .invoke(socket, host);
+            } catch (Throwable ignored) {
+            }
+            socket.connect(new java.net.InetSocketAddress(host, 443), 6000);
+            socket.setSoTimeout(10000);
+            String path = u.getPath().length() == 0 ? "/" : u.getPath();
+            if (u.getQuery() != null) path += "?" + u.getQuery();
+            String req = "GET " + path + " HTTP/1.1\r\nHost: " + host
+                    + "\r\nUser-Agent: " + UA
+                    + (referer != null ? "\r\nReferer: " + referer : "")
+                    + "\r\nAccept-Encoding: identity"
+                    + "\r\nConnection: close\r\n\r\n";
+            socket.getOutputStream().write(req.getBytes("UTF-8"));
+            socket.getOutputStream().flush();
+            InputStream in = socket.getInputStream();
+            ByteArrayOutputStream buf = new ByteArrayOutputStream();
+            byte[] chunk = new byte[16384];
+            int n;
+            while ((n = in.read(chunk)) > 0 && buf.size() < 4194304) {
+                buf.write(chunk, 0, n);
+            }
+            socket.close();
+            byte[] raw = buf.toByteArray();
+            int split = -1;
+            for (int i = 0; i + 3 < raw.length; i++) {
+                if (raw[i] == 13 && raw[i + 1] == 10
+                        && raw[i + 2] == 13 && raw[i + 3] == 10) {
+                    split = i;
+                    break;
+                }
+            }
+            if (split < 0) return null;
+            String head = new String(raw, 0, split, "UTF-8").toLowerCase();
+            int bodyStart = split + 4;
+            if (head.contains("transfer-encoding: chunked")) {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                int pos = bodyStart;
+                while (pos < raw.length) {
+                    int eol = -1;
+                    for (int i = pos; i + 1 < raw.length; i++) {
+                        if (raw[i] == 13 && raw[i + 1] == 10) {
+                            eol = i;
+                            break;
+                        }
+                    }
+                    if (eol < 0) break;
+                    String sizeLine = new String(raw, pos, eol - pos, "UTF-8")
+                            .trim();
+                    int semi = sizeLine.indexOf(';');
+                    if (semi >= 0) sizeLine = sizeLine.substring(0, semi);
+                    int size;
+                    try {
+                        size = Integer.parseInt(sizeLine.trim(), 16);
+                    } catch (Exception e) {
+                        break;
+                    }
+                    if (size == 0) break;
+                    int start = eol + 2;
+                    out.write(raw, start,
+                            Math.min(size, raw.length - start));
+                    pos = start + size + 2;
+                }
+                return decodeBody(out.toByteArray());
+            }
+            return decodeBody(java.util.Arrays.copyOfRange(
+                    raw, bodyStart, raw.length));
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private static java.util.List<String> scanStreams(String text) {
@@ -321,10 +462,10 @@ public class RoomResolver {
         }
     }
 
-    private static Result resolveBilibili(String url) throws Exception {
+    private static Result resolveBilibili(String url, String page) throws Exception {
         String rid = regex("live\\.bilibili\\.com/(\\d+)", url);
         if (rid == null) rid = regex("[?&]room_id=(\\d+)", url);
-        if (rid == null) return err("无法从链接提取B站直播间ID");
+        if (rid == null) return resolveBilibiliVideo(url, page);
         JSONObject info = new JSONObject(httpGet(
                 "https://api.live.bilibili.com/room/v1/Room/get_info?room_id=" + rid,
                 "https://live.bilibili.com/")).optJSONObject("data");
@@ -372,6 +513,63 @@ public class RoomResolver {
         r.url = best;
         r.title = info.optString("title");
         r.referer = "https://live.bilibili.com/";
+        return r;
+    }
+
+    private static Result resolveBilibiliVideo(String url, String expandedPage) throws Exception {
+        String bvid = regex("(BV[0-9A-Za-z]{10})", url);
+        String avid = regex("(?:video/av|/av)(\\d+)", url);
+        String page = expandedPage;
+        if (bvid == null && avid == null) {
+            if (page == null) page = httpGet(url, "https://www.bilibili.com/");
+            if (page != null) {
+                bvid = regex("(BV[0-9A-Za-z]{10})", page);
+                java.util.List<String> found = scanStreams(page);
+                if (!found.isEmpty()) {
+                    Result r = new Result();
+                    r.url = found.get(0);
+                    r.referer = "https://www.bilibili.com/";
+                    r.streams = labelStreams(found);
+                    return r;
+                }
+            }
+        }
+        if (bvid == null && avid == null) {
+            return err("无法从链接提取B站视频ID（" + lastExpandError + "）");
+        }
+        String idParam = bvid != null ? "bvid=" + bvid : "aid=" + avid;
+        JSONObject view = new JSONObject(httpGet(
+                "https://api.bilibili.com/x/web-interface/view?" + idParam,
+                "https://www.bilibili.com/"));
+        JSONObject data = view.optJSONObject("data");
+        if (data == null) {
+            return err("B站视频接口异常：" + view.optString("message"));
+        }
+        long cid = data.optLong("cid");
+        String play = httpGet("https://api.bilibili.com/x/player/playurl?"
+                + idParam + "&cid=" + cid + "&qn=64&fnval=1",
+                "https://www.bilibili.com/");
+        JSONObject playRoot = new JSONObject(play);
+        JSONObject playData = playRoot.optJSONObject("data");
+        JSONArray durl = playData == null ? null : playData.optJSONArray("durl");
+        if (durl == null || durl.length() == 0) {
+            return err("未解析到B站视频流：" + playRoot.optString("message"));
+        }
+        Result r = new Result();
+        r.url = durl.optJSONObject(0).optString("url")
+                .replaceFirst("^https://", "http://");
+        r.title = data.optString("title");
+        r.referer = "https://www.bilibili.com/";
+        java.util.List<String> all = new java.util.ArrayList<String>();
+        JSONArray backup = durl.optJSONObject(0).optJSONArray("backup_url");
+        if (backup != null) {
+            for (int i = 0; i < backup.length(); i++) {
+                all.add(backup.optString(i).replaceFirst("^https://", "http://"));
+            }
+        }
+        all.add(r.url);
+        r.url = all.get(0);
+        r.streams = labelStreams(all);
         return r;
     }
 
@@ -589,6 +787,10 @@ public class RoomResolver {
 
     private static String httpGet(String url, String referer, String cookie)
             throws Exception {
+        if (url.startsWith("https://")) {
+            String body = rawHttpsGet(url, referer);
+            if (body != null) return body;
+        }
         HttpURLConnection conn = open(url, referer, cookie);
         try {
             int code = conn.getResponseCode();
@@ -600,10 +802,24 @@ public class RoomResolver {
             int n;
             while ((n = in.read(chunk)) > 0) buf.write(chunk, 0, n);
             in.close();
-            return buf.toString("UTF-8");
+            return decodeBody(buf.toByteArray());
         } finally {
             conn.disconnect();
         }
+    }
+
+    private static String decodeBody(byte[] bytes) throws Exception {
+        if (bytes.length > 2 && (bytes[0] & 0xff) == 0x1f
+                && (bytes[1] & 0xff) == 0x8b) {
+            java.util.zip.GZIPInputStream gz = new java.util.zip.GZIPInputStream(
+                    new java.io.ByteArrayInputStream(bytes));
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] chunk = new byte[16384];
+            int n;
+            while ((n = gz.read(chunk)) > 0) out.write(chunk, 0, n);
+            return out.toString("UTF-8");
+        }
+        return new String(bytes, "UTF-8");
     }
 
     private static String httpGet(String url, String referer) throws Exception {

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build 电视直播 APK for old Android TVs (minSdk 14, armeabi-v7a).
+# Build Flux TV APK (minSdk 14, armeabi-v7a + arm64-v8a).
 # Manual pipeline: javac -> d8 -> aapt -> zipalign -> apksigner. No Gradle.
 set -e
 cd "$(dirname "$0")"
@@ -13,7 +13,7 @@ IJK_JAR="libs/ijk-java/classes.jar"
 CONSCRYPT_JAR="libs/conscrypt/classes.jar"
 
 rm -rf build
-mkdir -p build/classes build/dex build/apk/lib/armeabi-v7a
+mkdir -p build/classes build/dex build/apk/lib/armeabi-v7a build/apk/lib/arm64-v8a
 
 echo "== javac"
 find src -name '*.java' > build/sources.txt
@@ -38,6 +38,8 @@ echo "== add dex + native libs"
 cp build/dex/classes.dex build/apk/
 cp libs/ijk-armv7a/jni/armeabi-v7a/*.so build/apk/lib/armeabi-v7a/
 cp libs/conscrypt/jni/armeabi-v7a/*.so build/apk/lib/armeabi-v7a/
+cp libs/ijk-arm64/jni/arm64-v8a/*.so build/apk/lib/arm64-v8a/
+cp libs/conscrypt/jni/arm64-v8a/*.so build/apk/lib/arm64-v8a/
 (cd build/apk && zip -q -r ../unsigned.apk classes.dex lib)
 
 echo "== zipalign"

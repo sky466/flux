@@ -104,6 +104,7 @@ public class MainActivity extends Activity
     private LinearLayout filterRow;
     private LinearLayout playerFilterRow;
     private LinearLayout controlBar;
+    private android.widget.SeekBar seekBar;
     private String filterTabsSignature;
     private GridAdapter gridAdapter;
     private TextView homeAddr;
@@ -184,11 +185,25 @@ public class MainActivity extends Activity
         public void run() {
             updateBitrate();
             savePosition();
+            if (seekBar != null && hasPlayer()) {
+                long duration = player != null ? player.getDuration()
+                        : nativePlayer.getDuration();
+                long pos = player != null ? player.getCurrentPosition()
+                        : nativePlayer.getCurrentPosition();
+                seekBar.setVisibility(duration > 0 ? View.VISIBLE : View.GONE);
+                if (duration > 0) {
+                    seekBar.setProgress((int) (pos * 1000 / duration));
+                }
+            }
             handler.postDelayed(this, 1000);
         }
     };
     private final Runnable hideOverlay = new Runnable() {
         public void run() {
+            if (controlBar != null && getCurrentFocus() != null
+                    && getCurrentFocus().getParent() == controlBar) {
+                lastNavIndex = controlBar.indexOfChild(getCurrentFocus());
+            }
             topBar.setVisibility(View.GONE);
             bottomBox.setVisibility(View.GONE);
         }
@@ -262,7 +277,7 @@ public class MainActivity extends Activity
     /** Strong focus highlight so remote selection is obvious on TV. */
     private StateListDrawable focusSelector() {
         GradientDrawable focused = new GradientDrawable();
-        focused.setColor(0xCC1565C0);
+        focused.setColor(0x591565C0);
         focused.setStroke(dp(3), Color.WHITE);
         focused.setCornerRadius(dp(6));
         GradientDrawable pressed = new GradientDrawable();
@@ -303,7 +318,15 @@ public class MainActivity extends Activity
                 if (hasFocus) d.setStroke(dp(4), Color.WHITE);
                 d.setCornerRadius(dp(6));
                 v.setBackgroundDrawable(d);
-                if (hasFocus) showOverlayTemporarily();
+                if (hasFocus) {
+                    showOverlayTemporarily();
+                    if (controlBar != null
+                            && v.getParent() == controlBar) {
+                        lastNavIndex = controlBar.indexOfChild(v);
+                        getSharedPreferences("flux", MODE_PRIVATE).edit()
+                                .putInt("lastNavIndex", lastNavIndex).apply();
+                    }
+                }
             }
         });
         b.setPadding(dp(8), dp(12), dp(8), dp(12));
@@ -431,9 +454,6 @@ public class MainActivity extends Activity
         controlBar = new LinearLayout(this);
         controlBar.setOrientation(LinearLayout.HORIZONTAL);
         controlBar.setPadding(dp(10), dp(10), dp(10), dp(4));
-        controlBar.addView(touchButton("桌面", new Runnable() {
-            public void run() { goHome(); }
-        }));
         controlBar.addView(touchButton("上一台", new Runnable() {
             public void run() { switchChannel(-1); }
         }));
@@ -447,12 +467,41 @@ public class MainActivity extends Activity
         controlBar.addView(touchButton("列表", new Runnable() {
             public void run() { if (listVisible()) hideList(); else showList(); }
         }));
+        controlBar.addView(touchButton("倍速", new Runnable() {
+            public void run() { showSpeedOptions(); }
+        }));
+        controlBar.addView(touchButton("比例", new Runnable() {
+            public void run() { showAspectOptions(); }
+        }));
+        controlBar.addView(touchButton("定时", new Runnable() {
+            public void run() { showSleepOptions(); }
+        }));
         controlBar.addView(touchButton("信息", new Runnable() {
             public void run() { showPlaybackInfo(); }
         }));
         controlBar.addView(touchButton("设置", new Runnable() {
             public void run() { openSettings(); }
         }));
+        seekBar = new android.widget.SeekBar(this);
+        seekBar.setMax(1000);
+        seekBar.setOnSeekBarChangeListener(
+                new android.widget.SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(android.widget.SeekBar bar,
+                    int progress, boolean fromUser) {
+                if (fromUser && hasPlayer()) {
+                    long duration = player != null ? player.getDuration()
+                            : nativePlayer.getDuration();
+                    if (duration > 0) {
+                        long target = duration * progress / 1000;
+                        if (player != null) player.seekTo(target);
+                        else nativePlayer.seekTo((int) target);
+                    }
+                }
+            }
+            public void onStartTrackingTouch(android.widget.SeekBar bar) { }
+            public void onStopTrackingTouch(android.widget.SeekBar bar) { }
+        });
+        bottomBox.addView(seekBar);
         bottomBox.addView(controlBar);
         playerPage.addView(bottomBox);
 
@@ -1208,7 +1257,6 @@ public class MainActivity extends Activity
         settingRows.clear();
         settingRows.add("硬解：" + (hardDecode ? "开" : "关"));
         settingRows.add("显示码率：" + (showBitrate ? "开" : "关"));
-        settingRows.add("画面比例：" + aspectName());
         settingRows.add("开机自动播放：" + (autoPlay ? "开" : "关"));
         settingRows.add("定时关闭：" + (sleepMinutes == 0 ? "关" : sleepMinutes + "分钟"));
         settingRows.add("浅色模式：" + (lightMode ? "开" : "关"));
@@ -1238,17 +1286,11 @@ public class MainActivity extends Activity
                 updateBitrate();
                 break;
             case 2:
-                aspectMode = (aspectMode + 1) % 3;
-                savePrefs();
-                refreshSettings();
-                layoutSurface();
-                break;
-            case 3:
                 autoPlay = !autoPlay;
                 savePrefs();
                 refreshSettings();
                 break;
-            case 4: {
+            case 3: {
                 int[] options = {0, 30, 60, 90, 120};
                 int next = 0;
                 for (int i = 0; i < options.length; i++) {
@@ -1263,17 +1305,17 @@ public class MainActivity extends Activity
                 refreshSettings();
                 break;
             }
-            case 5:
+            case 4:
                 lightMode = !lightMode;
                 savePrefs();
                 applyTheme();
                 refreshSettings();
                 refreshHome();
                 break;
-            case 6:
+            case 5:
                 checkLinksHealth();
                 break;
-            case 7: {
+            case 6: {
                 int before = channels.size();
                 java.util.Iterator<Channel> it = channels.iterator();
                 while (it.hasNext()) {
@@ -1284,7 +1326,7 @@ public class MainActivity extends Activity
                 showToast("已删除 " + (before - channels.size()) + " 条失效链接");
                 break;
             }
-            case 8:
+            case 7:
                 showPushDialog();
                 break;
             default:
@@ -1466,6 +1508,13 @@ public class MainActivity extends Activity
         updateTopBar();
         topBar.setVisibility(View.VISIBLE);
         bottomBox.setVisibility(View.VISIBLE);
+        if (page == PAGE_PLAYER && controlBar != null
+                && controlBar.getChildCount() > 0) {
+            lastNavIndex = getSharedPreferences("flux", MODE_PRIVATE)
+                    .getInt("lastNavIndex", lastNavIndex);
+            controlBar.getChildAt(Math.min(lastNavIndex,
+                    controlBar.getChildCount() - 1)).requestFocus();
+        }
         handler.removeCallbacks(hideOverlay);
         handler.postDelayed(hideOverlay, OVERLAY_MS);
     }
@@ -1618,7 +1667,8 @@ public class MainActivity extends Activity
                                 notifyChannelsChanged();
                             }
                             Channel resolved = new Channel(channel.name, result.url);
-                            resolved.referer = channel.referer;
+                            resolved.referer = result.referer != null && result.referer.length() > 0
+                                    ? result.referer : channel.referer;
                             resolved.userAgent = channel.userAgent;
                             stageSeq = buildStageSeq(resolved);
                             stagePos = 0;
@@ -1716,6 +1766,11 @@ public class MainActivity extends Activity
     private String effectiveReferer(Channel channel) {
         if (channel.referer.length() > 0) return channel.referer;
         if (channel.url.contains("huya.com")) return "https://www.huya.com/";
+        if (channel.url.contains("bilivideo.com")
+                || channel.url.contains("solseed.cn")
+                || channel.url.contains("mountaintoys.cn")) {
+            return "https://www.bilibili.com/";
+        }
         return "";
     }
 
@@ -1724,6 +1779,13 @@ public class MainActivity extends Activity
         if (channel.url.contains("huya.com")) {
             return "HYSDK(Windows, 30000002)_APP(pc_exe&7060000&official)"
                     + "_SDK(trans&2.32.3.5646)";
+        }
+        if (channel.url.contains("bilivideo.com")
+                || channel.url.contains("mountaintoys.cn")
+                || channel.url.contains("solseed.cn")) {
+            return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                    + "AppleWebKit/537.36 (KHTML, like Gecko) "
+                    + "Chrome/120.0.0.0 Safari/537.36";
         }
         if (channel.url.contains("douyincdn.com")) {
             return "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
@@ -1877,11 +1939,13 @@ public class MainActivity extends Activity
                         || what == IMediaPlayer.MEDIA_INFO_AUDIO_RENDERING_START) {
                     if (!prepared) onPreparedOk(channel);
                 } else if (what == IMediaPlayer.MEDIA_INFO_BUFFERING_START) {
+                    buffering = true;
                     if (prepared) {
                         showLoading("缓冲中…");
                         scheduleStallRestart(channel, token);
                     }
                 } else if (what == IMediaPlayer.MEDIA_INFO_BUFFERING_END) {
+                    buffering = false;
                     hideCenter();
                 }
                 return true;
@@ -2130,7 +2194,7 @@ public class MainActivity extends Activity
     }
 
     private void updateBitrate() {
-        if (!showBitrate || page != PAGE_PLAYER || !prepared) {
+        if (!buffering || page != PAGE_PLAYER || !prepared) {
             bitrateView.setVisibility(View.GONE);
             return;
         }
@@ -2717,6 +2781,8 @@ public class MainActivity extends Activity
                 o.put("title", result.title == null ? "" : result.title);
                 o.put("url", result.url);
                 o.put("referer", result.referer == null ? "" : result.referer);
+                String src = RoomResolver.extractUrl(text);
+                o.put("source", src == null ? "" : src);
                 org.json.JSONArray arr = new org.json.JSONArray();
                 if (result.streams != null) {
                     for (String[] st : result.streams) {
@@ -2887,8 +2953,42 @@ public class MainActivity extends Activity
 
     // ------------------------------------------------------------------ keys
 
+    private long okDownAt;
+    private boolean okLongFired;
+    private final Runnable okLongPress = new Runnable() {
+        public void run() {
+            okLongFired = true;
+            showList();
+        }
+    };
+
     @Override
+
     public boolean dispatchKeyEvent(KeyEvent event) {
+        int rawCode = event.getKeyCode();
+        boolean okKey = rawCode == KeyEvent.KEYCODE_DPAD_CENTER
+                || rawCode == KeyEvent.KEYCODE_ENTER
+                || rawCode == KeyEvent.KEYCODE_NUMPAD_ENTER;
+        if (okKey && page == PAGE_PLAYER && !listVisible()) {
+            boolean navFocused0 = bottomBox.getVisibility() == View.VISIBLE
+                    && getCurrentFocus() != null
+                    && getCurrentFocus().getParent() == controlBar;
+            if (!navFocused0) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN
+                        && event.getRepeatCount() == 0) {
+                    okDownAt = System.currentTimeMillis();
+                    okLongFired = false;
+                    handler.postDelayed(okLongPress, 600);
+                    return true;
+                }
+                if (event.getAction() == KeyEvent.ACTION_UP) {
+                    handler.removeCallbacks(okLongPress);
+                    if (!okLongFired) togglePause();
+                    return true;
+                }
+                return true;
+            }
+        }
         if (event.getAction() != KeyEvent.ACTION_DOWN) {
             return super.dispatchKeyEvent(event);
         }
@@ -2933,8 +3033,21 @@ public class MainActivity extends Activity
                 && getCurrentFocus() != null
                 && getCurrentFocus().getParent() == controlBar;
         if (navFocused && (code == KeyEvent.KEYCODE_DPAD_LEFT
-                || code == KeyEvent.KEYCODE_DPAD_RIGHT
-                || code == KeyEvent.KEYCODE_DPAD_CENTER
+                || code == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+            int cur = controlBar.indexOfChild(getCurrentFocus());
+            int next = cur + (code == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);
+            if (next < 0) next = 0;
+            if (next >= controlBar.getChildCount()) {
+                next = controlBar.getChildCount() - 1;
+            }
+            lastNavIndex = next;
+            getSharedPreferences("flux", MODE_PRIVATE).edit()
+                    .putInt("lastNavIndex", lastNavIndex).apply();
+            controlBar.getChildAt(next).requestFocus();
+            showOverlayTemporarily();
+            return true;
+        }
+        if (navFocused && (code == KeyEvent.KEYCODE_DPAD_CENTER
                 || code == KeyEvent.KEYCODE_ENTER)) {
             showOverlayTemporarily();
             return super.dispatchKeyEvent(event);
@@ -2961,11 +3074,11 @@ public class MainActivity extends Activity
                     if (bottomBox.getVisibility() != View.VISIBLE) {
                         showOverlayTemporarily();
                         if (controlBar.getChildCount() > 0) {
-                            controlBar.getChildAt(0).requestFocus();
+                            controlBar.getChildAt(Math.min(lastNavIndex, controlBar.getChildCount() - 1)).requestFocus();
                         }
                     } else if (!navFocused) {
                         if (controlBar.getChildCount() > 0) {
-                            controlBar.getChildAt(0).requestFocus();
+                            controlBar.getChildAt(Math.min(lastNavIndex, controlBar.getChildCount() - 1)).requestFocus();
                         }
                         showOverlayTemporarily();
                     } else {
@@ -3103,6 +3216,108 @@ public class MainActivity extends Activity
     }
 
 
+    private float playSpeed = 1.0f;
+    private boolean buffering;
+    private int lastNavIndex;
+
+    private void showSpeedOptions() {
+        final float[] speeds = {0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f};
+        String[] labels = new String[speeds.length];
+        for (int i = 0; i < speeds.length; i++) {
+            labels[i] = speeds[i] + "x"
+                    + (Math.abs(speeds[i] - playSpeed) < 0.01f ? "  ✓" : "");
+        }
+        AlertDialog speedDialog = new AlertDialog.Builder(this).setTitle("倍速")
+                .setItems(labels, new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) {
+                        playSpeed = speeds[which];
+                        if (player != null) {
+                            try { player.setSpeed(playSpeed); }
+                            catch (Throwable ignored) { }
+                        }
+                        showToast("倍速：" + playSpeed + "x");
+                    }
+                }).create();
+        styleDialog(speedDialog);
+        speedDialog.show();
+    }
+
+    private void showAspectOptions() {
+        String[] labels = {"原始", "铺满", "拉伸"};
+        for (int i = 0; i < labels.length; i++) {
+            if (i == aspectMode) labels[i] += "  ✓";
+        }
+        AlertDialog aspectDialog = new AlertDialog.Builder(this).setTitle("画面比例")
+                .setItems(labels, new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) {
+                        aspectMode = which;
+                        savePrefs();
+                        layoutSurface();
+                        showToast("画面比例：" + aspectName());
+                    }
+                }).create();
+        styleDialog(aspectDialog);
+        aspectDialog.show();
+    }
+
+    private void showSleepOptions() {
+        final int[] options = {0, 30, 60, 90, 120};
+        String[] labels = {"关", "30分钟", "60分钟", "90分钟", "120分钟"};
+        for (int i = 0; i < options.length; i++) {
+            if (options[i] == sleepMinutes) labels[i] += "  ✓";
+        }
+        AlertDialog sleepDialog = new AlertDialog.Builder(this).setTitle("定时关闭")
+                .setItems(labels, new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) {
+                        sleepMinutes = options[which];
+                        savePrefs();
+                        handler.removeCallbacks(sleepTimer);
+                        if (sleepMinutes > 0) {
+                            handler.postDelayed(sleepTimer,
+                                    sleepMinutes * 60L * 1000);
+                            showToast("定时关闭：" + sleepMinutes + " 分钟");
+                        } else {
+                            showToast("定时关闭：关");
+                        }
+                    }
+                }).create();
+        styleDialog(sleepDialog);
+        sleepDialog.show();
+    }
+
+    private void cycleSpeed() {
+        float[] speeds = {1.0f, 1.25f, 1.5f, 2.0f, 0.5f, 0.75f};
+        int idx = 0;
+        for (int i = 0; i < speeds.length; i++) {
+            if (Math.abs(speeds[i] - playSpeed) < 0.01f) idx = i;
+        }
+        playSpeed = speeds[(idx + 1) % speeds.length];
+        if (player != null) {
+            try {
+                player.setSpeed(playSpeed);
+            } catch (Throwable ignored) {
+            }
+        }
+        showToast("倍速：" + playSpeed + "x");
+    }
+
+    private void cycleSleep() {
+        int[] options = {0, 30, 60, 90, 120};
+        int idx = 0;
+        for (int i = 0; i < options.length; i++) {
+            if (options[i] == sleepMinutes) idx = i;
+        }
+        sleepMinutes = options[(idx + 1) % options.length];
+        savePrefs();
+        handler.removeCallbacks(sleepTimer);
+        if (sleepMinutes > 0) {
+            handler.postDelayed(sleepTimer, sleepMinutes * 60L * 1000);
+            showToast("定时关闭：" + sleepMinutes + " 分钟");
+        } else {
+            showToast("定时关闭：关");
+        }
+    }
+
     private void showPlaybackInfo() {
         if (currentIndex < 0 || currentIndex >= channels.size()) return;
         Channel c = channels.get(currentIndex);
@@ -3134,14 +3349,17 @@ public class MainActivity extends Activity
         final Channel c = channels.get(index);
         new AlertDialog.Builder(this)
                 .setTitle(c.name)
-                .setItems(new String[]{"播放", c.favorite ? "取消收藏" : "收藏", "置顶",
+                .setItems(new String[]{"删除", "播放", c.favorite ? "取消收藏" : "收藏", "置顶",
                         "编辑", "复制一条", "复制链接", "移动到分组",
-                        "上移", "下移", "删除"},
+                        "上移", "下移"},
                         new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface dialog, int which) {
                         if (which == 0) {
-                            playIndex(index);
+                            deleteChannel(index);
+                            showToast("已删除");
                         } else if (which == 1) {
+                            playIndex(index);
+                        } else if (which == 2) {
                             c.favorite = !c.favorite;
                             savePrefs();
                             notifyChannelsChanged();
@@ -3152,9 +3370,9 @@ public class MainActivity extends Activity
                             else if (currentIndex >= 0 && currentIndex < index) currentIndex++;
                             savePrefs();
                             notifyChannelsChanged();
-                        } else if (which == 3) {
-                            showRenameDialog(index);
                         } else if (which == 4) {
+                            showRenameDialog(index);
+                        } else if (which == 5) {
                             Channel copy = new Channel(c.name, c.url);
                             copy.group = c.group;
                             copy.referer = c.referer;
@@ -3162,32 +3380,29 @@ public class MainActivity extends Activity
                             savePrefs();
                             notifyChannelsChanged();
                             showToast("已复制一条");
-                        } else if (which == 5) {
+                        } else if (which == 6) {
                             android.content.ClipboardManager cm =
                                     (android.content.ClipboardManager)
                                             getSystemService(Context.CLIPBOARD_SERVICE);
                             cm.setPrimaryClip(android.content.ClipData
                                     .newPlainText("url", c.url));
                             showToast("链接已复制");
-                        } else if (which == 6) {
-                            showMoveToGroupDialog(index);
                         } else if (which == 7) {
+                            showMoveToGroupDialog(index);
+                        } else if (which == 8) {
                             if (index > 0) {
                                 Channel moved = channels.remove(index);
                                 channels.add(index - 1, moved);
                                 savePrefs();
                                 notifyChannelsChanged();
                             }
-                        } else if (which == 8) {
+                        } else if (which == 9) {
                             if (index < channels.size() - 1) {
                                 Channel moved = channels.remove(index);
                                 channels.add(index + 1, moved);
                                 savePrefs();
                                 notifyChannelsChanged();
                             }
-                        } else {
-                            deleteChannel(index);
-                            showToast("已删除");
                         }
                     }
                 })
