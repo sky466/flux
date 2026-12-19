@@ -81,13 +81,7 @@ public class TlsHttp {
                     continue;
                 }
                 // NEED_UNWRAP or reading response
-                int read;
-                try {
-                    read = in.read(tmp);
-                } catch (java.net.SocketTimeoutException e) {
-                    if (response.size() > 0) return response.toByteArray();
-                    throw e;
-                }
+                int read = in.read(tmp);
                 if (read < 0) break;
                 netIn.put(tmp, 0, read);
                 netIn.flip();

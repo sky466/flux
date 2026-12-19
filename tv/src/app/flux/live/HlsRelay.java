@@ -32,8 +32,6 @@ public class HlsRelay {
 
     private ServerSocket serverSocket;
     private volatile boolean running;
-    private final java.util.concurrent.Semaphore connSlots =
-            new java.util.concurrent.Semaphore(64);
     private volatile String referer = "";
     private volatile String userAgent = UA;
 
@@ -51,14 +49,9 @@ public class HlsRelay {
                 while (running) {
                     try {
                         final Socket socket = serverSocket.accept();
-                        if (!connSlots.tryAcquire()) {
-                            try { socket.close(); } catch (Exception ignored) {}
-                            continue;
-                        }
                         Thread worker = new Thread(new Runnable() {
                             public void run() {
-                                try { handle(socket); }
-                                finally { connSlots.release(); }
+                                handle(socket);
                             }
                         });
                         worker.setDaemon(true);
@@ -208,11 +201,6 @@ public class HlsRelay {
 
     /** https 上游走手写 TLS（老电视系统 TLS 验主机名/证书链会失败） */
     private boolean fetchOnceTls(String upstream, OutputStream out) throws IOException {
-        return fetchOnceTls(upstream, out, 0);
-    }
-
-    private boolean fetchOnceTls(String upstream, OutputStream out, int depth)
-            throws IOException {
         try {
             URL url = new URL(upstream);
             String host = url.getHost();
@@ -234,18 +222,6 @@ public class HlsRelay {
             if (split < 0) return false;
             String head = new String(raw, 0, split, "UTF-8");
             String headLower = head.toLowerCase();
-            if (headLower.startsWith("http/1.1 3")
-                    || headLower.startsWith("http/1.0 3")) {
-                if (depth >= 3) return false;
-                String loc = null;
-                for (String line : head.split("\\r\\n")) {
-                    if (line.toLowerCase().startsWith("location:")) {
-                        loc = line.substring(9).trim();
-                    }
-                }
-                if (loc == null) return false;
-                return fetchOnceTls(resolve(upstream, loc), out, depth + 1);
-            }
             if (!headLower.startsWith("http/1.1 2")
                     && !headLower.startsWith("http/1.0 2")) return false;
             byte[] body = java.util.Arrays.copyOfRange(raw, split + 4, raw.length);

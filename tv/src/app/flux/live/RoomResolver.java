@@ -47,17 +47,10 @@ public class RoomResolver {
         if (url == null) return null;
         String u = url.toLowerCase();
         if (u.contains(".m3u8") || u.contains(".flv") || u.contains(".mp4")) return null;
-        String host;
-        try { host = new URL(url).getHost().toLowerCase(); }
-        catch (Exception e) { return null; }
-        if (hostIs(host, "douyin.com") || hostIs(host, "amemv.com")) return "抖音";
-        if (hostIs(host, "huya.com")) return "虎牙";
-        if (hostIs(host, "bilibili.com") || hostIs(host, "b23.tv")) return "哔哩哔哩";
+        if (u.contains("douyin.com") || u.contains("amemv.com")) return "抖音";
+        if (u.contains("huya.com")) return "虎牙";
+        if (u.contains("bilibili.com") || u.contains("b23.tv")) return "哔哩哔哩";
         return null;
-    }
-
-    private static boolean hostIs(String host, String domain) {
-        return host.equals(domain) || host.endsWith("." + domain);
     }
 
     public static boolean isRoomUrl(String url) {

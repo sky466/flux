@@ -34,8 +34,6 @@ public class DlnaReceiver {
     private final Callback callback;
     private final String uuid = UUID.randomUUID().toString();
     private volatile boolean running;
-    private final java.util.concurrent.Semaphore connSlots =
-            new java.util.concurrent.Semaphore(64);
     private ServerSocket httpServer;
     private MulticastSocket ssdpSocket;
 
@@ -202,14 +200,9 @@ public class DlnaReceiver {
         while (running) {
             try {
                 final Socket socket = httpServer.accept();
-                if (!connSlots.tryAcquire()) {
-                    try { socket.close(); } catch (Exception ignored) {}
-                    continue;
-                }
                 Thread worker = new Thread(new Runnable() {
                     public void run() {
-                        try { handleHttp(socket); }
-                        finally { connSlots.release(); }
+                        handleHttp(socket);
                     }
                 });
                 worker.setDaemon(true);

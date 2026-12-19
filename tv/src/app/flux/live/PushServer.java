@@ -61,8 +61,6 @@ public class PushServer {
     private ServerSocket serverSocket;
     private Thread thread;
     private volatile boolean running;
-    private final java.util.concurrent.Semaphore connSlots =
-            new java.util.concurrent.Semaphore(64);
 
     public PushServer(Callback callback) {
         this.callback = callback;
@@ -82,10 +80,6 @@ public class PushServer {
                 while (running) {
                     try {
                         final Socket s = serverSocket.accept();
-                        if (!connSlots.tryAcquire()) {
-                            try { s.close(); } catch (Exception ignored) {}
-                            continue;
-                        }
                         Thread worker = new Thread(new Runnable() {
                             public void run() {
                                 try {
@@ -94,7 +88,6 @@ public class PushServer {
                                 } catch (Exception ignored) {
                                 } finally {
                                     try { s.close(); } catch (IOException ignored) {}
-                                    connSlots.release();
                                 }
                             }
                         });

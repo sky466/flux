@@ -705,7 +705,6 @@ public class MainActivity extends Activity
     private final Runnable homeOkLongPress = new Runnable() {
         public void run() {
             okLongFired = true;
-            showToast("长按已触发");
             int pos = gridView.getSelectedItemPosition();
             if (pos < 0) pos = gridView.getCheckedItemPosition();
             if (pos < 0 && !visibleIndices.isEmpty()) pos = 0;
@@ -1443,7 +1442,7 @@ public class MainActivity extends Activity
         settingRows.add("检测链接死活");
         settingRows.add("删除失效链接");
         settingRows.add("推送二维码");
-        settingRows.add("版本：v" + appVersion() + "  最近按键：" + lastKeyInfo);
+        settingRows.add("版本：v" + appVersion());
         settingsAdapter.notifyDataSetChanged();
     }
 
@@ -3090,7 +3089,7 @@ public class MainActivity extends Activity
                                     android.os.Process.killProcess(
                                             android.os.Process.myPid());
                                 }
-                            }, 15000);
+                            }, 2000);
                         }
                     } catch (Throwable ignored) {
                     }
@@ -3707,35 +3706,17 @@ public class MainActivity extends Activity
     // ------------------------------------------------------------------ keys
 
     private long okDownAt;
-    private String lastKeyInfo = "";
     private long backAt;
     private boolean okLongFired;
     private final Runnable okLongPress = new Runnable() {
         public void run() {
             okLongFired = true;
-            showToast("长按已触发");
             showList();
         }
     };
 
     @Override
-    public boolean onKeyLongPress(int keyCode, KeyEvent event) {
-        if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER
-                || keyCode == KeyEvent.KEYCODE_ENTER
-                || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
-                || keyCode == KeyEvent.KEYCODE_BUTTON_A
-                || keyCode == KeyEvent.KEYCODE_BUTTON_SELECT) {
-            okLongFired = true;
-            if (page == PAGE_HOME) { homeOkLongPress.run(); return true; }
-            if (page == PAGE_PLAYER && !listVisible()) { showList(); return true; }
-        }
-        return super.onKeyLongPress(keyCode, event);
-    }
-
-    @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        lastKeyInfo = "键码 " + event.getKeyCode() + " 动作 " + event.getAction()
-                + " 重复 " + event.getRepeatCount() + " 页 " + page;
         int rawCode = event.getKeyCode();
         boolean okKey = rawCode == KeyEvent.KEYCODE_DPAD_CENTER
                 || rawCode == KeyEvent.KEYCODE_ENTER
