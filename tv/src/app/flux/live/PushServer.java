@@ -55,11 +55,14 @@ public class PushServer {
     }
 
     public static final int PORT = 8421;
+    public static String VERSION = "";
 
     private final Callback callback;
     private ServerSocket serverSocket;
     private Thread thread;
     private volatile boolean running;
+    private final java.util.concurrent.Semaphore connSlots =
+            new java.util.concurrent.Semaphore(64);
 
     public PushServer(Callback callback) {
         this.callback = callback;
@@ -79,6 +82,10 @@ public class PushServer {
                 while (running) {
                     try {
                         final Socket s = serverSocket.accept();
+                        if (!connSlots.tryAcquire()) {
+                            try { s.close(); } catch (Exception ignored) {}
+                            continue;
+                        }
                         Thread worker = new Thread(new Runnable() {
                             public void run() {
                                 try {
@@ -87,6 +94,7 @@ public class PushServer {
                                 } catch (Exception ignored) {
                                 } finally {
                                     try { s.close(); } catch (IOException ignored) {}
+                                    connSlots.release();
                                 }
                             }
                         });
@@ -164,8 +172,14 @@ public class PushServer {
                     callback.onUploadProgress(percent, uploadSize, total);
                 }
             }
-            callback.onUploadProgress(100, uploadSize, total);
             fos.close();
+            if (uploadSize < total) {
+                uploadFile.delete();
+                uploadFile = null;
+                uploadSize = 0;
+            } else {
+                callback.onUploadProgress(100, uploadSize, total);
+            }
         } else if (contentLength > 0) {
             int cap = 64 * 1024 * 1024;
             if (contentLength > cap) contentLength = cap;
@@ -184,7 +198,7 @@ public class PushServer {
         }
 
         if (method.equals("GET") && (path.equals("/") || path.equals("/index.html"))) {
-            writeResponse(out, "text/html; charset=utf-8", PAGE);
+            writeResponse(out, "text/html; charset=utf-8", PAGE.replace("__VERSION__", VERSION));
         } else if (method.equals("GET") && path.equals("/list")) {
             writeResponse(out, "application/json; charset=utf-8", callback.listJson());
         } else if (method.equals("GET") && path.equals("/backup")) {
@@ -292,6 +306,8 @@ public class PushServer {
             } else if (path.equals("/edit")) {
                 callback.onEdit(parseIndex(form.get("index")), trim(form.get("name")),
                         trim(form.get("url")), trim(form.get("group")));
+                writeResponse(out, "application/json; charset=utf-8",
+                        "{\"ok\":true,\"msg\":\"已保存\"}");
             } else if (path.equals("/batchmove")) {
                 callback.onBatchMove(trim(form.get("indices")), trim(form.get("group")));
                 writeResponse(out, "application/json; charset=utf-8",
@@ -307,6 +323,7 @@ public class PushServer {
                         "{\"ok\":true,\"msg\":\"开始检测\"}");
             } else if (path.equals("/uploadvideo")) {
                 if (uploadFile == null || uploadSize < 1000) {
+                    if (uploadFile != null) uploadFile.delete();
                     writeResponse(out, "application/json; charset=utf-8",
                             "{\"ok\":false,\"msg\":\"视频太小或没收到\"}");
                     return;
@@ -407,7 +424,7 @@ public class PushServer {
         "<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">"
         + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
         + "<meta name=\"theme-color\" id=\"themeColor\" content=\"#0f0f12\">"
-        + "<title>Flux 推送</title><style>"
+        + "<title>Flux 推送 v__VERSION__</title><style>"
         + "*{box-sizing:border-box}body{font-family:-apple-system,sans-serif;background:#0f0f12;color:#f2f2f5;margin:0;padding:20px 16px 40px;max-width:560px;margin:0 auto}"
         + "h1{font-size:24px;margin:4px 0 2px}.sub{color:#8e8e96;font-size:13px;margin-bottom:16px}"
         + ".tabs{display:flex;gap:6px;background:#1c1c21;border-radius:12px;padding:5px;margin-bottom:16px}"
@@ -423,7 +440,7 @@ public class PushServer {
         + "#msg{position:fixed;top:14px;left:16px;right:16px;z-index:99;background:#173d22;color:#9fe8ae;padding:13px 16px;border-radius:12px;text-align:center;display:none;font-size:15px}"
         + "#parseResult{margin-top:12px}#uploadProgress{margin-top:10px;color:#9fe8ae;min-height:20px;font-size:14px}"
         + "body.light{background:#f2f4f7!important;color:#1a1a1a!important}body.light .card{background:#fff!important;color:#1a1a1a}body.light input,body.light textarea,body.light select{background:#fff!important;color:#1a1a1a!important;border-color:#ccc}body.light button{background:#e3e8ef!important;color:#1a1a1a!important}body.light .tab{background:#e3e8ef!important;color:#1a1a1a!important}body.light .tab.on{background:#1565c0!important;color:#fff!important}body.light h1,body.light h2,body.light p,body.light .tip{color:#555!important}body.light #status{color:#555!important}body.light #themeBtn{background:none!important}body.light .tabs{background:#dde3ea!important}body.light .item,body.light .row,body.light .hist{background:#f0f3f7!important;color:#1a1a1a!important}body.light div{border-color:#ddd!important}body.light label{color:#1a1a1a!important}body.light .sub{color:#555!important}body.light button{background:#1565c0!important;color:#fff!important}body.light button.stop{background:#e3e8ef!important;color:#1a1a1a!important}body.light .tabs button{background:transparent!important;color:#555!important}body.light .tabs button.on{background:#1565c0!important;color:#fff!important}body.light #themeBtn{background:none!important;color:#1a1a1a!important}h1{display:flex;justify-content:space-between;align-items:center}</style></head><body>"
-        + "<h1><span style=\"white-space:nowrap\">Flux 推送</span><button id=themeBtn onclick=\"toggleTheme()\" style=\"background:none;border:none;font-size:22px;width:auto;margin:0;padding:4px;flex:none\">☀️</button></h1>"
+        + "<h1><span style=\"white-space:nowrap\">Flux 推送 <span style=\"font-size:14px;color:#8e8e96\">v__VERSION__</span></span><button id=themeBtn onclick=\"toggleTheme()\" style=\"background:none;border:none;font-size:22px;width:auto;margin:0;padding:4px;flex:none\">☀️</button></h1>"
         + "<div class=sub id=\"status\">正在连接电视…</div>"
         + "<div class=tabs>"
         + "<button id=tab-push class=on onclick=\"showTab('push')\">推送</button>"
@@ -479,7 +496,7 @@ public class PushServer {
         + "<div id=shotBox style=\"margin-top:12px\"></div>"
         + "<div class=tip id=health style=\"margin-top:12px\"></div>"
         + "<div class=tip id=storage></div>"
-        + "<div class=tip>Flux 电视版 v1.2（直播+影音库）</div></div>"
+        + "<div class=tip>Flux 电视版 v__VERSION__（直播+影音库）</div></div>"
         + "<div class=card><h2>AirPlay 日志</h2>"
         + "<div class=row><button class=stop onclick=\"loadAirplayLog()\">查看日志</button>"
         + "<button class=stop onclick=\"copyAirplayLog()\">一键复制</button></div>"

@@ -1195,6 +1195,7 @@ public class LibraryActivity extends Activity {
                 showDlgStatus(dlgStatus, "正在连接测试…");
                 startStagePoll(dlgStatus, "正在连接测试", m);
 
+                connecting = false; // 弹窗路径接管，卡片连接状态清掉防卡死
                 final int seq = ++connectSeq;
                 ui.postDelayed(new Runnable() {
                     @Override

@@ -154,6 +154,7 @@ public class WebDavStreamProxy implements IStreamProxy {
                             closeQuietly(client);
                         }
                     } catch (IOException e) {
+                        if (ss.isClosed()) break;
                         if (running.get()) Log.e(TAG, "accept error", e);
                     } catch (Throwable t) {
                         LogBus.mark("PROXY", "accept throwable: " + t);

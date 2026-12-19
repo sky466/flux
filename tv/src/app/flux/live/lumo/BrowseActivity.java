@@ -742,6 +742,7 @@ public class BrowseActivity extends Activity {
                 && !(mode == 2 && eqStr(canonical(currentPath), canonical(searchChildPath)))) {
             return false;
         }
+        loadRequestId++; // 在途刷新作废，别覆盖恢复的搜索列表
         searching = true;
         items = searchSnapshot;
         searchSnapshot = null;

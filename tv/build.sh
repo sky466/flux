@@ -80,10 +80,10 @@ echo "== sign (v1 for old Android + v2)"
 "$BUILD_TOOLS/apksigner" sign \
     --ks tvlive.keystore --ks-pass pass:tvlive123 --key-pass pass:tvlive123 \
     --v1-signing-enabled true --v2-signing-enabled true \
-    --out Flux-v1.2.apk build/aligned.apk
+    --out Flux-v1.3-hisense.apk build/aligned.apk
 
 echo "== verify"
-"$BUILD_TOOLS/apksigner" verify --verbose Flux-v1.2.apk | head -8
-"$BUILD_TOOLS/aapt" dump badging Flux-v1.2.apk | grep -E "package:|sdkVersion|targetSdkVersion|native-code|launchable-activity|application-label:"
-ls -la Flux-v1.2.apk
+"$BUILD_TOOLS/apksigner" verify --verbose Flux-v1.3-hisense.apk | head -8
+"$BUILD_TOOLS/aapt" dump badging Flux-v1.3-hisense.apk | grep -E "package:|sdkVersion|targetSdkVersion|native-code|launchable-activity|application-label:"
+ls -la Flux-v1.3-hisense.apk
 echo "BUILD OK"

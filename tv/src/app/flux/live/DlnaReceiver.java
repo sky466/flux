@@ -34,6 +34,8 @@ public class DlnaReceiver {
     private final Callback callback;
     private final String uuid = UUID.randomUUID().toString();
     private volatile boolean running;
+    private final java.util.concurrent.Semaphore connSlots =
+            new java.util.concurrent.Semaphore(64);
     private ServerSocket httpServer;
     private MulticastSocket ssdpSocket;
 
@@ -200,8 +202,15 @@ public class DlnaReceiver {
         while (running) {
             try {
                 final Socket socket = httpServer.accept();
+                if (!connSlots.tryAcquire()) {
+                    try { socket.close(); } catch (Exception ignored) {}
+                    continue;
+                }
                 Thread worker = new Thread(new Runnable() {
-                    public void run() { handleHttp(socket); }
+                    public void run() {
+                        try { handleHttp(socket); }
+                        finally { connSlots.release(); }
+                    }
                 });
                 worker.setDaemon(true);
                 worker.start();
@@ -215,13 +224,12 @@ public class DlnaReceiver {
         try {
             socket.setSoTimeout(15000);
             InputStream in = socket.getInputStream();
-            BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(in, "UTF-8"));
-            String requestLine = reader.readLine();
+            // 头部逐字节读，避免 BufferedReader 预读吞掉 body 字节
+            String requestLine = readAsciiLine(in);
             if (requestLine == null) return;
             int contentLength = 0;
             String line;
-            while ((line = reader.readLine()) != null && line.length() > 0) {
+            while ((line = readAsciiLine(in)) != null && line.length() > 0) {
                 int colon = line.indexOf(':');
                 if (colon > 0 && line.substring(0, colon).trim()
                         .equalsIgnoreCase("content-length")) {
@@ -233,14 +241,16 @@ public class DlnaReceiver {
             }
             StringBuilder body = new StringBuilder();
             if (contentLength > 0) {
-                char[] buf = new char[Math.min(contentLength, 1024 * 1024)];
+                // Content-Length 是字节数：按字节读再 UTF-8 解码，
+                // 否则中文标题会多等字符直到超时
+                byte[] buf = new byte[Math.min(contentLength, 1024 * 1024)];
                 int read = 0;
                 while (read < buf.length) {
-                    int n = reader.read(buf, read, buf.length - read);
+                    int n = in.read(buf, read, buf.length - read);
                     if (n < 0) break;
                     read += n;
                 }
-                body.append(buf, 0, read);
+                body.append(new String(buf, 0, read, "UTF-8"));
             }
             String[] parts = requestLine.split(" ");
             String path = parts.length > 1 ? parts[1] : "/";
@@ -261,6 +271,19 @@ public class DlnaReceiver {
         } finally {
             try { socket.close(); } catch (Exception ignored) {}
         }
+    }
+
+    private static String readAsciiLine(InputStream in) throws Exception {
+        StringBuilder sb = new StringBuilder();
+        int c;
+        boolean any = false;
+        while ((c = in.read()) >= 0) {
+            any = true;
+            if (c == '\n') break;
+            if (c != '\r') sb.append((char) c);
+            if (sb.length() > 8192) break;
+        }
+        return any ? sb.toString() : null;
     }
 
     private void writeXml(OutputStream out, String xml) throws Exception {

@@ -47,10 +47,17 @@ public class RoomResolver {
         if (url == null) return null;
         String u = url.toLowerCase();
         if (u.contains(".m3u8") || u.contains(".flv") || u.contains(".mp4")) return null;
-        if (u.contains("douyin.com") || u.contains("amemv.com")) return "抖音";
-        if (u.contains("huya.com")) return "虎牙";
-        if (u.contains("bilibili.com") || u.contains("b23.tv")) return "哔哩哔哩";
+        String host;
+        try { host = new URL(url).getHost().toLowerCase(); }
+        catch (Exception e) { return null; }
+        if (hostIs(host, "douyin.com") || hostIs(host, "amemv.com")) return "抖音";
+        if (hostIs(host, "huya.com")) return "虎牙";
+        if (hostIs(host, "bilibili.com") || hostIs(host, "b23.tv")) return "哔哩哔哩";
         return null;
+    }
+
+    private static boolean hostIs(String host, String domain) {
+        return host.equals(domain) || host.endsWith("." + domain);
     }
 
     public static boolean isRoomUrl(String url) {
@@ -176,40 +183,14 @@ public class RoomResolver {
             URL u = new URL(url);
             String host = u.getHost();
             int port = u.getPort() > 0 ? u.getPort() : 443;
-            javax.net.ssl.SSLSocketFactory factory = Fetcher.tlsFactory();
-            java.net.Socket socket = factory.createSocket();
-            try {
-                socket.getClass().getMethod("setHostname", String.class)
-                        .invoke(socket, host);
-            } catch (Throwable ignored) {
-            }
-            try {
-                javax.net.ssl.SSLParameters params =
-                        ((javax.net.ssl.SSLSocket) socket).getSSLParameters();
-                params.setEndpointIdentificationAlgorithm(null);
-                ((javax.net.ssl.SSLSocket) socket).setSSLParameters(params);
-            } catch (Throwable ignored) {
-            }
-            socket.connect(new java.net.InetSocketAddress(host, port), 10000);
-            socket.setSoTimeout(15000);
             String path = u.getPath().length() == 0 ? "/" : u.getPath();
             if (u.getQuery() != null) path += "?" + u.getQuery();
             String req = "GET " + path + " HTTP/1.1\r\nHost: " + host
                     + "\r\nUser-Agent: " + UA
                     + "\r\nAccept-Encoding: identity"
                     + "\r\nConnection: close\r\n\r\n";
-            socket.getOutputStream().write(req.getBytes("UTF-8"));
-            socket.getOutputStream().flush();
-            InputStream in = socket.getInputStream();
-            ByteArrayOutputStream buf = new ByteArrayOutputStream();
-            byte[] chunk = new byte[4096];
-            int n;
-            while ((n = in.read(chunk)) > 0 && buf.size() < 65536) {
-                buf.write(chunk, 0, n);
-                if (buf.toString("UTF-8").contains("\r\n\r\n")) break;
-            }
-            socket.close();
-            String head = buf.toString("UTF-8");
+            byte[] raw = TlsHttp.request(host, port, req.getBytes("UTF-8"), 65536);
+            String head = new String(raw, "UTF-8");
             for (String line : head.split("\r\n")) {
                 if (line.toLowerCase().startsWith("location:")) {
                     return line.substring(9).trim();
@@ -226,35 +207,22 @@ public class RoomResolver {
     }
 
     private static String rawHttpsGet(String url, String referer) {
+        return rawHttpsGet(url, referer, null);
+    }
+
+    private static String rawHttpsGet(String url, String referer, String cookie) {
         try {
             URL u = new URL(url);
             String host = u.getHost();
-            java.net.Socket socket = Fetcher.tlsFactory().createSocket();
-            try {
-                socket.getClass().getMethod("setHostname", String.class)
-                        .invoke(socket, host);
-            } catch (Throwable ignored) {
-            }
-            socket.connect(new java.net.InetSocketAddress(host, 443), 6000);
-            socket.setSoTimeout(10000);
             String path = u.getPath().length() == 0 ? "/" : u.getPath();
             if (u.getQuery() != null) path += "?" + u.getQuery();
             String req = "GET " + path + " HTTP/1.1\r\nHost: " + host
                     + "\r\nUser-Agent: " + UA
                     + (referer != null ? "\r\nReferer: " + referer : "")
+                    + (cookie != null ? "\r\nCookie: " + cookie : "")
                     + "\r\nAccept-Encoding: identity"
                     + "\r\nConnection: close\r\n\r\n";
-            socket.getOutputStream().write(req.getBytes("UTF-8"));
-            socket.getOutputStream().flush();
-            InputStream in = socket.getInputStream();
-            ByteArrayOutputStream buf = new ByteArrayOutputStream();
-            byte[] chunk = new byte[16384];
-            int n;
-            while ((n = in.read(chunk)) > 0 && buf.size() < 4194304) {
-                buf.write(chunk, 0, n);
-            }
-            socket.close();
-            byte[] raw = buf.toByteArray();
+            byte[] raw = TlsHttp.request(host, 443, req.getBytes("UTF-8"), 4194304);
             int split = -1;
             for (int i = 0; i + 3 < raw.length; i++) {
                 if (raw[i] == 13 && raw[i + 1] == 10
@@ -492,6 +460,7 @@ public class RoomResolver {
                                 : codec.optJSONArray("url_info");
                         if (infos == null || infos.length() == 0) continue;
                         JSONObject ui = infos.optJSONObject(0);
+                        if (ui == null) continue;
                         best = ui.optString("host") + codec.optString("base_url")
                                 + ui.optString("extra");
                     }
@@ -549,13 +518,15 @@ public class RoomResolver {
         if (durl == null || durl.length() == 0) {
             return err("未解析到B站视频流：" + playRoot.optString("message"));
         }
+        JSONObject durl0 = durl.optJSONObject(0);
+        if (durl0 == null) return err("未解析到B站视频流");
         Result r = new Result();
-        r.url = durl.optJSONObject(0).optString("url")
+        r.url = durl0.optString("url")
                 .replaceFirst("^https://", "http://");
         r.title = data.optString("title");
         r.referer = "https://www.bilibili.com/";
         java.util.List<String> all = new java.util.ArrayList<String>();
-        JSONArray backup = durl.optJSONObject(0).optJSONArray("backup_url");
+        JSONArray backup = durl0.optJSONArray("backup_url");
         if (backup != null) {
             for (int i = 0; i < backup.length(); i++) {
                 all.add(backup.optString(i).replaceFirst("^https://", "http://"));
@@ -567,33 +538,9 @@ public class RoomResolver {
         return r;
     }
 
-    private static String md5(String s) throws Exception {
-        java.security.MessageDigest md =
-                java.security.MessageDigest.getInstance("MD5");
-        byte[] digest = md.digest(s.getBytes("UTF-8"));
-        StringBuilder sb = new StringBuilder();
-        for (byte b : digest) sb.append(String.format("%02x", b & 0xff));
-        return sb.toString();
-    }
 
 
 
-    private static String readBody(HttpURLConnection conn) throws Exception {
-        try {
-            int code = conn.getResponseCode();
-            InputStream in = code >= 200 && code < 300
-                    ? conn.getInputStream() : conn.getErrorStream();
-            if (in == null) return "";
-            ByteArrayOutputStream buf = new ByteArrayOutputStream();
-            byte[] chunk = new byte[16384];
-            int n;
-            while ((n = in.read(chunk)) > 0) buf.write(chunk, 0, n);
-            in.close();
-            return buf.toString("UTF-8");
-        } finally {
-            conn.disconnect();
-        }
-    }
 
     private static Result resolveHuya(String roomId) throws Exception {
         Result r = new Result();
@@ -657,7 +604,7 @@ public class RoomResolver {
     private static String httpGet(String url, String referer, String cookie)
             throws Exception {
         if (url.startsWith("https://")) {
-            String body = rawHttpsGet(url, referer);
+            String body = rawHttpsGet(url, referer, cookie);
             if (body != null) return body;
         }
         HttpURLConnection conn = open(url, referer, cookie);
@@ -669,7 +616,10 @@ public class RoomResolver {
             ByteArrayOutputStream buf = new ByteArrayOutputStream();
             byte[] chunk = new byte[16384];
             int n;
-            while ((n = in.read(chunk)) > 0) buf.write(chunk, 0, n);
+            while ((n = in.read(chunk)) > 0) {
+                buf.write(chunk, 0, n);
+                if (buf.size() > 4 * 1024 * 1024) break;
+            }
             in.close();
             return decodeBody(buf.toByteArray());
         } finally {
@@ -685,7 +635,10 @@ public class RoomResolver {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] chunk = new byte[16384];
             int n;
-            while ((n = gz.read(chunk)) > 0) out.write(chunk, 0, n);
+            while ((n = gz.read(chunk)) > 0) {
+                out.write(chunk, 0, n);
+                if (out.size() > 4 * 1024 * 1024) break;
+            }
             return out.toString("UTF-8");
         }
         return new String(bytes, "UTF-8");

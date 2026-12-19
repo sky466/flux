@@ -28,8 +28,16 @@ public class UpdateReceiver extends BroadcastReceiver {
                     .getExternalStoragePublicDirectory(
                             android.os.Environment.DIRECTORY_DOWNLOADS);
             if (dir != null) {
-                java.io.File f = new java.io.File(dir, "flux-install.apk");
-                if (!onlyStale || f.lastModified() < cutoff) f.delete();
+                java.io.File[] files = dir.listFiles();
+                if (files != null) {
+                    for (java.io.File f : files) {
+                        String n = f.getName();
+                        if (n.startsWith("flux-install") && n.endsWith(".apk")
+                                && (!onlyStale || f.lastModified() < cutoff)) {
+                            f.delete();
+                        }
+                    }
+                }
             }
         } catch (Throwable ignored) {
         }

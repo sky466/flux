@@ -3157,7 +3157,6 @@ public class LibraryPlayerActivity extends Activity {
                 if (seq != surfaceWaitSeq || released.get() || isFinishing()) return;
                 if (prepared || pendingUrl == null || !pendingUrl.equals(waitingUrl)) return;
                 LogBus.mark("P", "surface wait timeout");
-                pendingUrl = null;
                 onEngineError("等待画面图层超时");
             }
         };
@@ -3498,6 +3497,7 @@ public class LibraryPlayerActivity extends Activity {
             startPlayback(url);
         } else {
             pendingUrl = url;
+            engineErrorHandled = false;
             scheduleSurfaceTimeout();
             LogBus.mark("P", "wait surface for engine " + engineName());
         }

@@ -32,6 +32,8 @@ public class HlsRelay {
 
     private ServerSocket serverSocket;
     private volatile boolean running;
+    private final java.util.concurrent.Semaphore connSlots =
+            new java.util.concurrent.Semaphore(64);
     private volatile String referer = "";
     private volatile String userAgent = UA;
 
@@ -49,8 +51,15 @@ public class HlsRelay {
                 while (running) {
                     try {
                         final Socket socket = serverSocket.accept();
+                        if (!connSlots.tryAcquire()) {
+                            try { socket.close(); } catch (Exception ignored) {}
+                            continue;
+                        }
                         Thread worker = new Thread(new Runnable() {
-                            public void run() { handle(socket); }
+                            public void run() {
+                                try { handle(socket); }
+                                finally { connSlots.release(); }
+                            }
                         });
                         worker.setDaemon(true);
                         worker.start();
@@ -120,13 +129,21 @@ public class HlsRelay {
         }
     }
 
-    private void fetchAndServe(String upstream, OutputStream out) throws IOException {
+    private void fetchAndServe(String upstream, final OutputStream out) throws IOException {
         IOException lastError = null;
+        final boolean[] wrote = new boolean[1];
+        OutputStream counting = new java.io.FilterOutputStream(out) {
+            public void write(int b) throws IOException { wrote[0] = true; out.write(b); }
+            public void write(byte[] b, int off, int len) throws IOException {
+                wrote[0] = true; out.write(b, off, len);
+            }
+        };
         for (int attempt = 0; attempt < 3; attempt++) {
             try {
-                if (fetchOnce(upstream, out)) return;
+                if (fetchOnce(upstream, counting)) return;
             } catch (IOException e) {
                 lastError = e;
+                if (wrote[0]) throw e;
             }
             try { Thread.sleep(500); } catch (Exception ignored) {}
         }
@@ -135,6 +152,9 @@ public class HlsRelay {
     }
 
     private boolean fetchOnce(String upstream, OutputStream out) throws IOException {
+        if (upstream.toLowerCase().startsWith("https://")) {
+            return fetchOnceTls(upstream, out);
+        }
         HttpURLConnection conn = null;
         InputStream in = null;
         try {
@@ -184,6 +204,93 @@ public class HlsRelay {
             if (in != null) try { in.close(); } catch (Exception ignored) {}
             if (conn != null) conn.disconnect();
         }
+    }
+
+    /** https 上游走手写 TLS（老电视系统 TLS 验主机名/证书链会失败） */
+    private boolean fetchOnceTls(String upstream, OutputStream out) throws IOException {
+        return fetchOnceTls(upstream, out, 0);
+    }
+
+    private boolean fetchOnceTls(String upstream, OutputStream out, int depth)
+            throws IOException {
+        try {
+            URL url = new URL(upstream);
+            String host = url.getHost();
+            int port = url.getPort() > 0 ? url.getPort() : 443;
+            String path = url.getPath().length() == 0 ? "/" : url.getPath();
+            if (url.getQuery() != null) path += "?" + url.getQuery();
+            String req = "GET " + path + " HTTP/1.1\r\nHost: " + host
+                    + "\r\nUser-Agent: " + userAgent
+                    + (referer.length() > 0 ? "\r\nReferer: " + referer : "")
+                    + "\r\nAccept-Encoding: identity"
+                    + "\r\nConnection: close\r\n\r\n";
+            byte[] raw = TlsHttp.request(host, port, req.getBytes("UTF-8"),
+                    32 * 1024 * 1024);
+            int split = -1;
+            for (int i = 0; i + 3 < raw.length; i++) {
+                if (raw[i] == 13 && raw[i + 1] == 10
+                        && raw[i + 2] == 13 && raw[i + 3] == 10) { split = i; break; }
+            }
+            if (split < 0) return false;
+            String head = new String(raw, 0, split, "UTF-8");
+            String headLower = head.toLowerCase();
+            if (headLower.startsWith("http/1.1 3")
+                    || headLower.startsWith("http/1.0 3")) {
+                if (depth >= 3) return false;
+                String loc = null;
+                for (String line : head.split("\\r\\n")) {
+                    if (line.toLowerCase().startsWith("location:")) {
+                        loc = line.substring(9).trim();
+                    }
+                }
+                if (loc == null) return false;
+                return fetchOnceTls(resolve(upstream, loc), out, depth + 1);
+            }
+            if (!headLower.startsWith("http/1.1 2")
+                    && !headLower.startsWith("http/1.0 2")) return false;
+            byte[] body = java.util.Arrays.copyOfRange(raw, split + 4, raw.length);
+            if (headLower.contains("transfer-encoding: chunked")) {
+                body = dechunk(body);
+            }
+            boolean playlist = upstream.toLowerCase().contains(".m3u8")
+                    || headLower.contains("mpegurl");
+            if (playlist) {
+                String text = new String(body, "UTF-8");
+                String rewritten = rewritePlaylist(text, upstream);
+                writeResponse(out, 200, "application/vnd.apple.mpegurl",
+                        rewritten.getBytes("UTF-8"));
+            } else {
+                writeResponse(out, 200, "video/mp2t", body);
+            }
+            return true;
+        } catch (IOException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IOException(String.valueOf(e.getMessage()));
+        }
+    }
+
+    private static byte[] dechunk(byte[] raw) {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        int pos = 0;
+        while (pos < raw.length) {
+            int eol = -1;
+            for (int i = pos; i + 1 < raw.length; i++) {
+                if (raw[i] == 13 && raw[i + 1] == 10) { eol = i; break; }
+            }
+            if (eol < 0) break;
+            String sizeLine = new String(raw, pos, eol - pos).trim();
+            int semi = sizeLine.indexOf(';');
+            if (semi >= 0) sizeLine = sizeLine.substring(0, semi);
+            int size;
+            try { size = Integer.parseInt(sizeLine.trim(), 16); }
+            catch (Exception e) { break; }
+            if (size == 0) break;
+            int start = eol + 2;
+            out.write(raw, start, Math.min(size, raw.length - start));
+            pos = start + size + 2;
+        }
+        return out.toByteArray();
     }
 
     public String rewritePlaylist(String text, String baseUrl) {

@@ -84,7 +84,9 @@ public class Fetcher {
                     return enable(base.createSocket(), null);
                 }
                 public java.net.Socket createSocket(String h, int p) throws IOException {
-                    return enable(base.createSocket(h, p), h);
+                    java.net.Socket sk = base.createSocket();
+                    sk.connect(new java.net.InetSocketAddress(h, p), 10000);
+                    return enable(sk, null);
                 }
                 public java.net.Socket createSocket(String h, int p, java.net.InetAddress a, int lp)
                         throws IOException {
@@ -99,7 +101,7 @@ public class Fetcher {
                 }
                 public java.net.Socket createSocket(java.net.Socket s, String h, int p, boolean c)
                         throws IOException {
-                    return enable(base.createSocket(s, h, p, c), h);
+                    return enable(base.createSocket(s, "", p, c), null);
                 }
                 private java.net.Socket enable(java.net.Socket s, String host) {
                     if (s instanceof SSLSocket) {
@@ -116,23 +118,10 @@ public class Fetcher {
                                     ((SSLSocket) s).getSupportedCipherSuites());
                         } catch (Exception ignored) {
                         }
-                        // Old Android does not always send SNI; set it reflectively
-                        // (android.net.SSLCertificateSocketFactory.setHostname on 4.x).
-                        if (host != null) {
-                            try {
-                                java.lang.reflect.Method m = s.getClass()
-                                        .getMethod("setHostname", String.class);
-                                m.invoke(s, host);
-                            } catch (Exception ignored) {
-                            }
-                        }
-                        // Disable Conscrypt internal hostname verification:
-                        // socket is created without hostname by
-                        // HttpsURLConnection, so it always fails.
                         try {
                             javax.net.ssl.SSLParameters params =
                                     ((SSLSocket) s).getSSLParameters();
-                            params.setEndpointIdentificationAlgorithm(null);
+                            params.setEndpointIdentificationAlgorithm("");
                             ((SSLSocket) s).setSSLParameters(params);
                         } catch (Throwable ignored) {
                         }

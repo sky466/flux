@@ -102,6 +102,10 @@ public class MainActivity extends Activity
     private final java.util.List<Integer> visibleIndices =
             new java.util.ArrayList<Integer>();
     private LinearLayout filterRow;
+    private Button homeSettingsBtn;
+    private Button homeLiveTab;
+    private Button homeLibraryTab;
+    private EditText homeSearchBox;
     private LinearLayout playerFilterRow;
     private LinearLayout controlBar;
     private android.widget.SeekBar seekBar;
@@ -126,6 +130,8 @@ public class MainActivity extends Activity
 
     private IjkMediaPlayer player;
     private android.media.MediaPlayer nativePlayer;
+    private boolean videoRendering;
+    private boolean useHardThisRound;
     private int attemptStage; // 0 ijk硬解 1 ijk软解 2 系统播放器 3 http重试
     private int[] stageSeq = new int[]{0, 1, 2};
     private int stagePos;
@@ -145,6 +151,7 @@ public class MainActivity extends Activity
     private final java.util.Set<String> huyaTriedHosts =
             new java.util.HashSet<String>();
     private boolean hardDecode = true;
+    private boolean hardNoFrame; // 本机硬解有声无画，记住后不再试硬解
     private boolean showBitrate = true;
     private boolean autoPlay;
     private int aspectMode; // 0原始 1铺满 2拉伸
@@ -232,6 +239,7 @@ public class MainActivity extends Activity
             showToast("播放器内核加载失败：" + t.getMessage());
         }
 
+        PushServer.VERSION = appVersion();
         pushServer = new PushServer(this);
         if (!pushServer.start()) {
             showToast("推送服务启动失败，端口 " + PushServer.PORT + " 被占用");
@@ -272,7 +280,6 @@ public class MainActivity extends Activity
         showLastCrashIfAny();
         handler.postDelayed(new Runnable() {
             public void run() {
-                System.gc();
                 handler.postDelayed(this, 30L * 60 * 1000);
             }
         }, 30L * 60 * 1000);
@@ -695,6 +702,33 @@ public class MainActivity extends Activity
         return b;
     }
 
+    private final Runnable homeOkLongPress = new Runnable() {
+        public void run() {
+            okLongFired = true;
+            showToast("长按已触发");
+            int pos = gridView.getSelectedItemPosition();
+            if (pos < 0) pos = gridView.getCheckedItemPosition();
+            if (pos < 0 && !visibleIndices.isEmpty()) pos = 0;
+            if (pos >= 0 && pos < visibleIndices.size()) {
+                showEditDialog(visibleIndices.get(pos));
+            }
+        }
+    };
+
+    private View filterChild(int idx) {
+        if (filterRow == null || filterRow.getChildCount() == 0) return homeSearchBox;
+        if (idx >= filterRow.getChildCount()) idx = filterRow.getChildCount() - 1;
+        return filterRow.getChildAt(idx);
+    }
+
+    private String appVersion() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
     private void buildHomePage() {
         homePage = new LinearLayout(this);
         homePage.setOrientation(LinearLayout.VERTICAL);
@@ -711,11 +745,14 @@ public class MainActivity extends Activity
         homeClock.setPadding(0, 0, dp(20), 0);
         header.addView(homeClock);
         Button settingsBtn = new Button(this);
+        homeSettingsBtn = settingsBtn;
         settingsBtn.setText("设置");
         settingsBtn.setTextSize(18);
         settingsBtn.setTextColor(Color.WHITE);
         settingsBtn.setBackgroundColor(lightMode ? 0xFFE3E8EF : 0xFF2A2A2A);
         settingsBtn.setPadding(dp(22), dp(10), dp(22), dp(10));
+        settingsBtn.setId(0x7f010010);
+        settingsBtn.setNextFocusDownId(0x7f010011);
         settingsBtn.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) { openSettings(); }
         });
@@ -726,13 +763,18 @@ public class MainActivity extends Activity
         LinearLayout sectionTabs = new LinearLayout(this);
         sectionTabs.setOrientation(LinearLayout.HORIZONTAL);
         sectionTabs.setPadding(0, dp(16), 0, 0);
-        sectionTabs.addView(sectionTab("直播", true, new Runnable() {
+        Button liveTab = sectionTab("直播", true, new Runnable() {
             public void run() {
                 groupFilter = null;
                 refreshHome();
             }
-        }));
-        sectionTabs.addView(sectionTab("影音库", false, new Runnable() {
+        });
+        homeLiveTab = liveTab;
+        liveTab.setId(0x7f010011);
+        liveTab.setNextFocusUpId(0x7f010010);
+        liveTab.setNextFocusDownId(0x7f010013);
+        sectionTabs.addView(liveTab);
+        Button libraryTab = sectionTab("影音库", false, new Runnable() {
             public void run() {
                 try {
                     // 反射启动：影音库在后编译的包里，避免编译期依赖
@@ -743,7 +785,12 @@ public class MainActivity extends Activity
                     showToast("影音库打开失败：" + t.getMessage());
                 }
             }
-        }));
+        });
+        homeLibraryTab = libraryTab;
+        libraryTab.setId(0x7f010012);
+        libraryTab.setNextFocusUpId(0x7f010010);
+        libraryTab.setNextFocusDownId(0x7f010013);
+        sectionTabs.addView(libraryTab);
         homePage.addView(sectionTabs);
 
         LinearLayout pushRow = new LinearLayout(this);
@@ -772,6 +819,11 @@ public class MainActivity extends Activity
         filterRow.setPadding(0, dp(12), 0, 0);
         homePage.addView(filterRow);
         final EditText searchBox = new EditText(this);
+        homeSearchBox = searchBox;
+        searchBox.setId(0x7f010014);
+        searchBox.setFocusable(true);
+        searchBox.setNextFocusUpId(0x7f010013);
+        searchBox.setNextFocusDownId(0x7f010001);
         searchBox.setHint("搜索链接");
         styleEditText(searchBox);
         LinearLayout.LayoutParams searchLp = new LinearLayout.LayoutParams(
@@ -802,7 +854,9 @@ public class MainActivity extends Activity
         gridView.setSelector(focusSelector());
         gridView.setDrawSelectorOnTop(true);
         gridView.setFocusable(true);
+        gridView.setLongClickable(true);
         gridView.setId(0x7f010001);
+        gridView.setNextFocusUpId(0x7f010014);
         gridAdapter = new GridAdapter();
         gridView.setAdapter(gridAdapter);
         gridView.setOnItemClickListener(new AdapterView.OnItemClickListener() {
@@ -903,7 +957,14 @@ public class MainActivity extends Activity
         settingsPage.setVisibility(p == PAGE_SETTINGS ? View.VISIBLE : View.GONE);
         if (p == PAGE_HOME) {
             refreshHome();
-            if (channels.size() > 0) gridView.requestFocus();
+            if (channels.size() > 0
+                    && gridView.getVisibility() == View.VISIBLE) {
+                gridView.requestFocus();
+            }
+            View f = getCurrentFocus();
+            if (f == null || f.getVisibility() != View.VISIBLE) {
+                if (homeLiveTab != null) homeLiveTab.requestFocus();
+            }
         } else if (p == PAGE_SETTINGS) {
             refreshSettings();
             settingsList.requestFocus();
@@ -1028,8 +1089,12 @@ public class MainActivity extends Activity
         tabs.add(null);
         tabs.add("__history");
         tabs.addAll(groupNames());
+        boolean firstTab = true;
         for (final String tab : tabs) {
             Button b = new Button(this);
+            if (firstTab) { b.setId(0x7f010013); firstTab = false; }
+            b.setNextFocusDownId(0x7f010014);
+            b.setNextFocusUpId(0x7f010011);
             b.setText(tab == null ? "全部" : "__history".equals(tab) ? "最近播放" : tab);
             b.setTextSize(17);
             b.setFocusable(true);
@@ -1087,6 +1152,8 @@ public class MainActivity extends Activity
             filterRow.addView(b);
         }
         Button add = new Button(this);
+        add.setNextFocusDownId(0x7f010014);
+        add.setNextFocusUpId(0x7f010011);
         add.setText("+ 分组");
         add.setTextSize(17);
         add.setFocusable(true);
@@ -1376,7 +1443,7 @@ public class MainActivity extends Activity
         settingRows.add("检测链接死活");
         settingRows.add("删除失效链接");
         settingRows.add("推送二维码");
-        settingRows.add("版本：v1.2");
+        settingRows.add("版本：v" + appVersion() + "  最近按键：" + lastKeyInfo);
         settingsAdapter.notifyDataSetChanged();
     }
 
@@ -1466,6 +1533,7 @@ public class MainActivity extends Activity
         switch (position) {
             case 0:
                 hardDecode = !hardDecode;
+                if (hardDecode) hardNoFrame = false;
                 savePrefs();
                 refreshSettings();
                 showToast("硬解已" + (hardDecode ? "开启" : "关闭"));
@@ -1830,6 +1898,7 @@ public class MainActivity extends Activity
     private void loadPrefs() {
         SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
         hardDecode = sp.getBoolean("hardDecode", true);
+        hardNoFrame = sp.getBoolean("hardNoFrame", false);
         showBitrate = sp.getBoolean("showBitrate", true);
         autoPlay = sp.getBoolean("autoPlay", false);
         aspectMode = sp.getInt("aspectMode", 0);
@@ -1863,6 +1932,7 @@ public class MainActivity extends Activity
                 .putString("channels", sb.toString())
                 .putInt("lastIndex", currentIndex)
                 .putBoolean("hardDecode", hardDecode)
+                .putBoolean("hardNoFrame", hardNoFrame)
                 .putBoolean("showBitrate", showBitrate)
                 .putBoolean("autoPlay", autoPlay)
                 .putInt("aspectMode", aspectMode)
@@ -1975,7 +2045,7 @@ public class MainActivity extends Activity
         boolean https = lower.startsWith("https://");
         java.util.List<Integer> seq = new ArrayList<Integer>();
         if (lower.startsWith("rtmp://") || lower.startsWith("rtsp://")) {
-            if (hardDecode) seq.add(0);
+            if (hardDecode && !hardNoFrame) seq.add(0);
             seq.add(1);
         } else if (lower.contains(".m3u8")) {
             // Douyin CDN: direct ijk/native often time out, local relay first.
@@ -1983,33 +2053,33 @@ public class MainActivity extends Activity
             if (lower.contains("huya.com")) {
                 seq.add(5);
                 seq.add(4);
-                if (hardDecode) seq.add(0);
+                if (hardDecode && !hardNoFrame) seq.add(0);
                 seq.add(1);
             } else if (lower.contains("douyincdn.com")) {
                 seq.add(4);
                 if (android.os.Build.VERSION.SDK_INT >= 21) seq.add(2);
-                if (hardDecode) seq.add(0);
+                if (hardDecode && !hardNoFrame) seq.add(0);
                 seq.add(1);
             } else if (android.os.Build.VERSION.SDK_INT >= 21) {
                 seq.add(2);
                 seq.add(4);
-                if (hardDecode) seq.add(0);
+                if (hardDecode && !hardNoFrame) seq.add(0);
                 seq.add(1);
             } else if (https) {
                 // Old ijk/OpenSSL cannot do TLS 1.2+SNI (Cloudflare etc.),
                 // local relay (Java TLS) first.
                 seq.add(4);
-                if (hardDecode) seq.add(0);
+                if (hardDecode && !hardNoFrame) seq.add(0);
                 seq.add(1);
                 seq.add(2);
             } else {
-                if (hardDecode) seq.add(0);
+                if (hardDecode && !hardNoFrame) seq.add(0);
                 seq.add(4);
                 seq.add(1);
                 seq.add(2);
             }
         } else {
-            if (hardDecode) seq.add(0);
+            if (hardDecode && !hardNoFrame) seq.add(0);
             seq.add(1);
             seq.add(2);
         }
@@ -2056,6 +2126,7 @@ public class MainActivity extends Activity
         releasePlayer();
         final int token = ++playToken;
         prepared = false;
+        videoRendering = false;
         videoW = 0;
         videoH = 0;
         String url = channel.url;
@@ -2084,8 +2155,9 @@ public class MainActivity extends Activity
         if (attemptStage == 2) {
             startNativePlayer(channel, url, token);
         } else {
-            startIjkPlayer(channel, url,
-                    attemptStage == 0 || attemptStage == 4 || attemptStage == 5, token);
+            useHardThisRound = !hardNoFrame && (attemptStage == 0
+                    || attemptStage == 4 || attemptStage == 5);
+            startIjkPlayer(channel, url, useHardThisRound, token);
         }
         handler.postDelayed(new Runnable() {
             public void run() {
@@ -2094,6 +2166,41 @@ public class MainActivity extends Activity
                 }
             }
         }, 12000);
+        // 有声无画看门狗：硬解在部分芯片（海信 4.4）上能出声不出画，
+        // prepared 正常所以旧超时不触发。8 秒没首帧就跳软解并记住。
+        handler.postDelayed(new Runnable() {
+            public void run() {
+                if (token != playToken || !prepared || videoRendering
+                        || videoW > 0 || page != PAGE_PLAYER
+                        || !useHardThisRound) return;
+                if (attemptStage == 1) return;
+                hardNoFrame = true;
+                savePrefs();
+                prepared = false;
+                showToast("硬解无画面，切换软解重试");
+                if (attemptStage == 4 || attemptStage == 5) {
+                    // 中继/FLV 线路本身没问题，只是解码换软解，原地重启
+                    startPlayer(channel);
+                    return;
+                }
+                for (int i = 0; i < stageSeq.length; i++) {
+                    if (stageSeq[i] == 4) {
+                        stagePos = i;
+                        attemptStage = 4;
+                        startPlayer(channel);
+                        return;
+                    }
+                }
+                for (int i = stagePos + 1; i < stageSeq.length; i++) {
+                    if (stageSeq[i] == 1) {
+                        stagePos = i;
+                        attemptStage = 1;
+                        startPlayer(channel);
+                        return;
+                    }
+                }
+            }
+        }, 8000);
     }
 
     private void savePosition() {
@@ -2116,7 +2223,6 @@ public class MainActivity extends Activity
 
     private void onPreparedOk(Channel channel) {
         prepared = true;
-        liveReconnects = 0;
         preparedAt = System.currentTimeMillis();
         hideCenter();
         handler.removeCallbacks(bitrateTick);
@@ -2185,14 +2291,17 @@ public class MainActivity extends Activity
                 if (token != playToken || w <= 0 || h <= 0) return;
                 videoW = w;
                 videoH = h;
+                videoRendering = true;
                 layoutSurface();
             }
         });
         p.setOnInfoListener(new IMediaPlayer.OnInfoListener() {
             public boolean onInfo(IMediaPlayer mp, int what, int extra) {
                 if (token != playToken) return true;
-                if (what == IMediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START
-                        || what == IMediaPlayer.MEDIA_INFO_AUDIO_RENDERING_START) {
+                if (what == IMediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
+                    videoRendering = true;
+                    if (!prepared) onPreparedOk(channel);
+                } else if (what == IMediaPlayer.MEDIA_INFO_AUDIO_RENDERING_START) {
                     if (!prepared) onPreparedOk(channel);
                 } else if (what == IMediaPlayer.MEDIA_INFO_BUFFERING_START) {
                     buffering = true;
@@ -2321,16 +2430,24 @@ public class MainActivity extends Activity
     private void onPlayError(final Channel channel, int what, int extra) {
         // Was playing then stream broke (live segment expiry etc.):
         // reconnect the same stage instead of falling back.
-        if (prepared && liveReconnects < 20 && page == PAGE_PLAYER) {
-            liveReconnects++;
-            prepared = false;
-            showLoading("信号中断，重新连接…");
-            handler.postDelayed(new Runnable() {
-                public void run() {
-                    if (page == PAGE_PLAYER) startPlayer(channel);
-                }
-            }, 3000);
-            return;
+        if (prepared && page == PAGE_PLAYER) {
+            if (System.currentTimeMillis() - preparedAt > 60000) {
+                liveReconnects = 0;
+            }
+            if (liveReconnects < 20) {
+                liveReconnects++;
+                prepared = false;
+                final int tk = playToken;
+                showLoading("信号中断，重新连接…");
+                handler.postDelayed(new Runnable() {
+                    public void run() {
+                        if (page == PAGE_PLAYER && tk == playToken) {
+                            startPlayer(channel);
+                        }
+                    }
+                }, 3000);
+                return;
+            }
         }
         String detail = stageName(attemptStage)
                 + (what == -100 ? "超时" : "失败 what=" + what + " extra=" + extra);
@@ -2930,7 +3047,8 @@ public class MainActivity extends Activity
                                     .getExternalStoragePublicDirectory(
                                             android.os.Environment.DIRECTORY_DOWNLOADS);
                             if (dir != null && (dir.isDirectory() || dir.mkdirs())) {
-                                apk = new java.io.File(dir, "flux-install.apk");
+                                apk = new java.io.File(dir, "flux-install-"
+                                        + System.currentTimeMillis() + ".apk");
                             }
                         }
                     } catch (Throwable ignored) {
@@ -2962,6 +3080,20 @@ public class MainActivity extends Activity
                     intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
                     startActivity(intent);
                     showToast("安装包已收到，确认安装");
+                    // 自更新：杀掉旧进程，避免装完还跑旧代码要装第二次
+                    try {
+                        android.content.pm.PackageInfo info2 = getPackageManager()
+                                .getPackageArchiveInfo(apk.getAbsolutePath(), 0);
+                        if (info2 != null && getPackageName().equals(info2.packageName)) {
+                            handler.postDelayed(new Runnable() {
+                                public void run() {
+                                    android.os.Process.killProcess(
+                                            android.os.Process.myPid());
+                                }
+                            }, 15000);
+                        }
+                    } catch (Throwable ignored) {
+                    }
                 } catch (Exception e) {
                     showToast("安装包打开失败：" + e.getMessage());
                 }
@@ -3575,56 +3707,143 @@ public class MainActivity extends Activity
     // ------------------------------------------------------------------ keys
 
     private long okDownAt;
+    private String lastKeyInfo = "";
     private long backAt;
     private boolean okLongFired;
     private final Runnable okLongPress = new Runnable() {
         public void run() {
             okLongFired = true;
+            showToast("长按已触发");
             showList();
         }
     };
 
     @Override
+    public boolean onKeyLongPress(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER
+                || keyCode == KeyEvent.KEYCODE_ENTER
+                || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
+                || keyCode == KeyEvent.KEYCODE_BUTTON_A
+                || keyCode == KeyEvent.KEYCODE_BUTTON_SELECT) {
+            okLongFired = true;
+            if (page == PAGE_HOME) { homeOkLongPress.run(); return true; }
+            if (page == PAGE_PLAYER && !listVisible()) { showList(); return true; }
+        }
+        return super.onKeyLongPress(keyCode, event);
+    }
 
+    @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        lastKeyInfo = "键码 " + event.getKeyCode() + " 动作 " + event.getAction()
+                + " 重复 " + event.getRepeatCount() + " 页 " + page;
         int rawCode = event.getKeyCode();
         boolean okKey = rawCode == KeyEvent.KEYCODE_DPAD_CENTER
                 || rawCode == KeyEvent.KEYCODE_ENTER
-                || rawCode == KeyEvent.KEYCODE_NUMPAD_ENTER;
-        if (okKey && page == PAGE_PLAYER && !listVisible()) {
-            boolean navFocused0 = bottomBox.getVisibility() == View.VISIBLE
-                    && getCurrentFocus() != null
-                    && getCurrentFocus().getParent() == controlBar;
-            if (!navFocused0) {
-                if (event.getAction() == KeyEvent.ACTION_DOWN
-                        && event.getRepeatCount() == 0) {
-                    okDownAt = System.currentTimeMillis();
-                    okLongFired = false;
-                    handler.postDelayed(okLongPress, 600);
+                || rawCode == KeyEvent.KEYCODE_NUMPAD_ENTER
+                || rawCode == KeyEvent.KEYCODE_BUTTON_A
+                || rawCode == KeyEvent.KEYCODE_BUTTON_SELECT;
+        if (okKey && page == PAGE_HOME && gridView != null
+                && gridView.getVisibility() == View.VISIBLE
+                && (getCurrentFocus() == gridView
+                || (getCurrentFocus() != null
+                && getCurrentFocus().getParent() == gridView))) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN
+                    && event.getRepeatCount() > 0 && !okLongFired
+                    && System.currentTimeMillis() - okDownAt >= 600) {
+                handler.removeCallbacks(homeOkLongPress);
+                homeOkLongPress.run();
+                return true;
+            }
+            if (event.getAction() == KeyEvent.ACTION_DOWN
+                    && event.getRepeatCount() == 0) {
+                okDownAt = System.currentTimeMillis();
+                okLongFired = false;
+                handler.postDelayed(homeOkLongPress, 600);
+            } else if (event.getAction() == KeyEvent.ACTION_UP) {
+                handler.removeCallbacks(homeOkLongPress);
+                if (okLongFired) return true;
+                if (System.currentTimeMillis() - okDownAt >= 600) {
+                    homeOkLongPress.run();
                     return true;
                 }
-                if (event.getAction() == KeyEvent.ACTION_UP) {
-                    handler.removeCallbacks(okLongPress);
-                    if (!okLongFired) togglePause();
-                    return true;
+            }
+        }
+        if (okKey && page == PAGE_PLAYER && !listVisible()) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN
+                    && event.getRepeatCount() > 0 && !okLongFired
+                    && System.currentTimeMillis() - okDownAt >= 600) {
+                handler.removeCallbacks(okLongPress);
+                okLongPress.run();
+                return true;
+            }
+            if (event.getAction() == KeyEvent.ACTION_DOWN
+                    && event.getRepeatCount() == 0) {
+                okDownAt = System.currentTimeMillis();
+                okLongFired = false;
+                handler.postDelayed(okLongPress, 600);
+                return true;
+            }
+            if (event.getAction() == KeyEvent.ACTION_UP) {
+                handler.removeCallbacks(okLongPress);
+                if (!okLongFired
+                        && System.currentTimeMillis() - okDownAt >= 600) {
+                    okLongPress.run();
+                } else if (!okLongFired) {
+                    View f = getCurrentFocus();
+                    if (bottomBox.getVisibility() == View.VISIBLE && f != null
+                            && f.getParent() == controlBar) {
+                        f.performClick();
+                    } else {
+                        togglePause();
+                    }
                 }
                 return true;
             }
+            return true;
         }
         if (event.getAction() != KeyEvent.ACTION_DOWN) {
             return super.dispatchKeyEvent(event);
         }
         int code = event.getKeyCode();
-        if (code == KeyEvent.KEYCODE_DPAD_DOWN
-                && event.getAction() == KeyEvent.ACTION_DOWN
-                && page == PAGE_HOME && getCurrentFocus() != null
-                && getCurrentFocus() != gridView
-                && !(getCurrentFocus() instanceof EditText)) {
-            gridView.requestFocus();
-            return true;
+        if (page == PAGE_HOME && getCurrentFocus() != null
+                && (code == KeyEvent.KEYCODE_DPAD_DOWN
+                || code == KeyEvent.KEYCODE_DPAD_UP)) {
+            // 首页焦点链写死：设置↔直播/影音库↔分组栏↔搜索框↔频道网格
+            // （旧逻辑下键一律跳网格，海信上网格为空时焦点原地不动）
+            View f = getCurrentFocus();
+            boolean down = code == KeyEvent.KEYCODE_DPAD_DOWN;
+            View target = null;
+            if (f == homeSettingsBtn) {
+                target = down ? homeLiveTab : null;
+            } else if (f == homeLiveTab) {
+                target = down ? filterChild(0) : homeSettingsBtn;
+            } else if (f == homeLibraryTab) {
+                target = down ? filterChild(1) : homeSettingsBtn;
+            } else if (filterRow != null && f.getParent() == filterRow) {
+                if (down) {
+                    target = homeSearchBox;
+                } else {
+                    int idx = filterRow.indexOfChild(f);
+                    target = idx == 1 ? homeLibraryTab : homeLiveTab;
+                }
+            } else if (f == homeSearchBox) {
+                target = down ? gridView : filterChild(0);
+            }
+            if (target != null) {
+                target.requestFocus();
+                return true;
+            }
+            if (f != gridView) return true;
         }
         if (code == KeyEvent.KEYCODE_MENU) {
-            openSettings();
+            if (page == PAGE_HOME && gridView != null
+                    && gridView.getVisibility() == View.VISIBLE) {
+                homeOkLongPress.run();
+            } else if (page == PAGE_PLAYER) {
+                if (listVisible()) hideList(); else showList();
+            } else {
+                openSettings();
+            }
             return true;
         }
         if (code == KeyEvent.KEYCODE_BACK) {
@@ -3968,7 +4187,7 @@ public class MainActivity extends Activity
                             c.favorite = !c.favorite;
                             savePrefs();
                             notifyChannelsChanged();
-                        } else if (which == 2) {
+                        } else if (which == 3) {
                             Channel moved = channels.remove(index);
                             channels.add(0, moved);
                             if (currentIndex == index) currentIndex = 0;
@@ -4244,6 +4463,8 @@ public class MainActivity extends Activity
 
     @Override
     protected void onDestroy() {
+        handler.removeCallbacksAndMessages(null);
+        if (dlnaReceiver != null) { try { dlnaReceiver.stop(); } catch (Exception ignored) {} }
         super.onDestroy();
         if (pushServer != null) pushServer.stop();
         if (hlsRelay != null) hlsRelay.stop();

@@ -63,7 +63,7 @@ public final class LogBus {
     }
 
     public static synchronized void init(Context ctx) {
-        if (sessionFile != null) return;
+        if (out != null) return;
         try {
             File dir = ctx.getFilesDir();
             sessionFile = new File(dir, FILE_SESSION);
